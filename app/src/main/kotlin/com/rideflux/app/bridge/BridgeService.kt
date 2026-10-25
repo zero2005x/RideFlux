@@ -124,6 +124,22 @@ class BridgeService : Service() {
     @Volatile private var foregroundStarted = false
 
     /**
+     * Serialises publisher construction, publication and teardown with [onDestroy].
+     *
+     * The retry loop in [ensureBridgeOpen] is a fire-and-forget job on [scope], and opening a
+     * transport can block for a long time, so cancelling that job cannot by itself stop it from
+     * building or touching one more publisher after the service is gone. Everything that creates
+     * or adopts a transport therefore happens under this lock, and [onDestroy] claims whatever is
+     * in flight while holding it: once [onDestroy] returns no publisher can be constructed,
+     * published or stopped by that job.
+     */
+    private val openLifecycleLock = Any()
+    @Volatile private var destroyed = false
+
+    /** Transport [ensureBridgeOpen] is opening but nobody owns yet; guarded by [openLifecycleLock]. */
+    private var openingPublisher: BridgePublisher? = null
+
+    /**
      * The GATT server and the advertiser die with the Bluetooth stack: once the adapter has been
      * switched off, the server handle held by the publisher is dead for good and switching it back
      * on does not revive it. Left alone, the phone would advertise again with no bridge service in
@@ -300,31 +316,41 @@ class BridgeService : Service() {
             try {
                 while (
                     currentCoroutineContext().isActive &&
+                    !destroyed &&
                     publisher == null &&
                     generation == publisherGeneration
                 ) {
                     val openingMode = _linkMode.value
-                    val opening: BridgePublisher = when (openingMode) {
-                        GlassesLinkMode.ANDROID_BLE -> NativeBleBridgePublisher(
-                            context = applicationContext,
-                            onState = ::setLinkState,
-                            onAuthorizationRequested = ::handleAuthorizationRequested,
-                            onAuthorizationDismissed = ::handleAuthorizationDismissed,
-                            profileFor = { id ->
-                                resolveHudProfile(
-                                    id,
-                                    settingsRepository.settings.value.hudProfiles,
-                                    ApprovedGlassesStore.getAll(applicationContext),
-                                )
-                            },
-                        )
-                        GlassesLinkMode.ROKID_CXR -> RokidCxrBridgePublisher(
-                            applicationContext,
-                            scope,
-                            ::setLinkState,
-                            preferredGlassesMacProvider = { settingsRepository.settings.value.preferredGlassesMac },
-                            profileFor = { id -> resolveHudProfile(id, settingsRepository.settings.value.hudProfiles) },
-                        )
+                    // Construction is serialised with onDestroy(): shutdown either takes the
+                    // transport over (below) or forbids it, but never races the constructor.
+                    val opening: BridgePublisher = synchronized(openLifecycleLock) {
+                        if (destroyed) return@launch
+                        val created = when (openingMode) {
+                            GlassesLinkMode.ANDROID_BLE -> NativeBleBridgePublisher(
+                                context = applicationContext,
+                                onState = ::setLinkState,
+                                onAuthorizationRequested = ::handleAuthorizationRequested,
+                                onAuthorizationDismissed = ::handleAuthorizationDismissed,
+                                profileFor = { id ->
+                                    resolveHudProfile(
+                                        id,
+                                        settingsRepository.settings.value.hudProfiles,
+                                        ApprovedGlassesStore.getAll(applicationContext),
+                                    )
+                                },
+                            )
+                            GlassesLinkMode.ROKID_CXR -> RokidCxrBridgePublisher(
+                                applicationContext,
+                                scope,
+                                ::setLinkState,
+                                preferredGlassesMacProvider = { settingsRepository.settings.value.preferredGlassesMac },
+                                profileFor = { id -> resolveHudProfile(id, settingsRepository.settings.value.hudProfiles) },
+                            )
+                        }
+                        // Registered before the lock is released, so onDestroy() either sees
+                        // this transport or forbids its construction altogether.
+                        openingPublisher = created
+                        created
                     }
                     candidate = opening
                     // BridgeServer.open() blocks until the GATT service
@@ -332,10 +358,20 @@ class BridgeService : Service() {
                     // Default dispatcher's small, CPU-sized pool.
                     if (withContext(Dispatchers.IO) { opening.open() }) {
                         currentCoroutineContext().ensureActive()
-                        if (generation != publisherGeneration) return@launch
-                        publisher = opening
-                        opening.attachSource(scope, frames())
-                        candidate = null // Ownership transferred to publisher.
+                        // Publishing shares the shutdown lock and attaches the first frames
+                        // before onDestroy() could claim a transport that is already published.
+                        val published = synchronized(openLifecycleLock) {
+                            if (destroyed || generation != publisherGeneration) {
+                                false
+                            } else {
+                                opening.attachSource(scope, frames())
+                                publisher = opening
+                                openingPublisher = null
+                                candidate = null // Ownership transferred to publisher.
+                                true
+                            }
+                        }
+                        if (!published) return@launch
                         // The retry loop is left by the return below, so the
                         // CXR failure counter dies with this coroutine and
                         // needs no reset here.
@@ -344,7 +380,8 @@ class BridgeService : Service() {
                         DiagnosticLogs.record(DIAG, "publisher started $openingMode")
                         return@launch
                     }
-                    opening.stop()
+                    // The transport is ours until it is stopped; onDestroy() may already own it.
+                    if (!stopIfStillOwned(opening)) return@launch
                     candidate = null
                     setBridgeState(BridgeState.DEGRADED)
                     if (openingMode == GlassesLinkMode.ROKID_CXR) {
@@ -378,12 +415,28 @@ class BridgeService : Service() {
                     delay(waitMs)
                 }
             } finally {
-                // A mode switch can cancel this coroutine while candidate.open()
-                // is in flight. Never leak that stale transport into the new mode.
-                candidate?.stop()
+                // A mode switch or shutdown can cancel this coroutine while candidate.open()
+                // is in flight. Never leak that stale transport; onDestroy() may own it already.
+                stopIfStillOwned(candidate)
             }
         }
     }
+
+    /**
+     * Stops the transport [ensureBridgeOpen] is still opening unless [onDestroy] has already
+     * claimed it. Claim and stop share [openLifecycleLock], so shutdown cannot return while a
+     * publisher call from this job is still in flight.
+     */
+    private fun stopIfStillOwned(candidate: BridgePublisher?): Boolean =
+        synchronized(openLifecycleLock) {
+            if (candidate != null && openingPublisher === candidate) {
+                openingPublisher = null
+                candidate.stop()
+                true
+            } else {
+                false
+            }
+        }
 
     private fun frames(): Flow<BridgeFrame> = framePipeline().restartingOnFailure(
         backoffMillis = ::reconnectBackoffMillis,
@@ -635,9 +688,18 @@ class BridgeService : Service() {
         runCatching { unregisterReceiver(bluetoothStateReceiver) }
         publisherGeneration += 1L
         openJob?.cancel()
-        publisher?.stop()
-        publisher = null
-        openJob = null
+        // The open job outlives this call (open() can be blocked inside the transport), so the
+        // service takes every transport over here. Once this lock is released no publisher can be
+        // constructed, published or touched by that job again, even though it keeps running.
+        val transports = synchronized(openLifecycleLock) {
+            destroyed = true
+            openJob = null
+            val claimed = listOfNotNull(openingPublisher, publisher).distinct()
+            openingPublisher = null
+            publisher = null
+            claimed
+        }
+        transports.forEach { it.stop() }
         target.value = null
         _activeMac.value = null
         _state.value = BridgeState.STOPPED
