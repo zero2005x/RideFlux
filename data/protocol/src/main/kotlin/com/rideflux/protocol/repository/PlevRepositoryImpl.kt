@@ -97,10 +97,16 @@ class PlevRepositoryImpl(
         })
     }
 
+    /**
+     * The repositories publish the raw live connections, not their refcount
+     * wrappers, so these handles are borrowed: closing one must never release
+     * the owner's reference (that would tear down a session another module is
+     * still using).
+     */
     override fun activeConnections(): Flow<Map<String, PlevConnectionHandle>> =
         combine(wheels.activeConnections(), activeScooters) { live, scooters ->
             live.mapValues { (address, connection) ->
-                PlevConnectionHandle.Wheel(connection, address)
-            } + scooters.mapValues { (_, connection) -> PlevConnectionHandle.Scooter(connection) }
+                PlevConnectionHandle.Wheel.borrowed(connection, address)
+            } + scooters.mapValues { (_, connection) -> PlevConnectionHandle.Scooter.borrowed(connection) }
         }
 }
