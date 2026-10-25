@@ -20,7 +20,7 @@ class PlevTelemetrySource(
     override fun frames(): Flow<HudTelemetryFrame> = flow {
         val handle = repository.connect(address)
         try {
-            val scooter = (handle as? PlevConnectionHandle.Scooter)?.connection
+            val scooter = (handle as? PlevConnectionHandle.Scooter)?.scooter
                 ?: error("No verified scooter connection for $address")
             combine(scooter.state, scooter.telemetry) { state, telemetry ->
                 HudTelemetryFrame(
