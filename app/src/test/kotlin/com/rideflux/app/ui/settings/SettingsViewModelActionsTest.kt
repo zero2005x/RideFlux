@@ -13,23 +13,21 @@ import com.rideflux.app.bridge.ApprovedGlasses
 import com.rideflux.app.bridge.ApprovedGlassesStore
 import com.rideflux.app.bridge.BridgeService
 import com.rideflux.app.bridge.BridgeState
+import com.rideflux.app.testing.MainDispatcherRule
 import com.rideflux.domain.settings.AppSettings
 import com.rideflux.domain.settings.SettingsRepository
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -40,13 +38,15 @@ import org.robolectric.Shadows.shadowOf
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class SettingsViewModelActionsTest {
+    @get:Rule
+    val mainDispatcher = MainDispatcherRule()
+
     private val settings = mockk<SettingsRepository>(relaxed = true)
     private val models = ViewModelStore()
     private lateinit var model: SettingsViewModel
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
         every { settings.settings } returns MutableStateFlow(AppSettings())
         RingKeyLearner.stopListening()
         model = SettingsViewModel(RuntimeEnvironment.getApplication(), settings, mockk<TripBackupManager>())
@@ -57,7 +57,6 @@ class SettingsViewModelActionsTest {
     fun tearDown() {
         RingKeyLearner.stopListening()
         models.clear()
-        Dispatchers.resetMain()
     }
 
     @Test

@@ -7,6 +7,7 @@ package com.rideflux.app.ui.dashboard
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import com.rideflux.app.testing.MainDispatcherRule
 import com.rideflux.domain.command.CommandOutcome
 import com.rideflux.domain.command.WheelCommand
 import com.rideflux.domain.connection.ConnectionState
@@ -33,7 +34,6 @@ import com.rideflux.domain.wheel.WheelFamily
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -42,14 +42,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.test.TestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -61,8 +60,11 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalCoroutinesApi::class)
 class DashboardViewModelMiTest {
 
-    private val scheduler = TestCoroutineScheduler()
-    private val dispatcher = UnconfinedTestDispatcher(scheduler)
+    @get:Rule
+    val mainDispatcher = MainDispatcherRule()
+
+    private val scheduler: TestCoroutineScheduler get() = mainDispatcher.scheduler
+    private val dispatcher: TestDispatcher get() = mainDispatcher.testDispatcher
     private val collectors = CoroutineScope(SupervisorJob() + dispatcher)
     private val stores = mutableMapOf<DashboardViewModel, ViewModelStore>()
     private val settingsFlow = MutableStateFlow(AppSettings())
@@ -83,14 +85,12 @@ class DashboardViewModelMiTest {
     @Before
     fun setUp() {
         every { settings.settings } returns settingsFlow
-        Dispatchers.setMain(dispatcher)
     }
 
     @After
     fun tearDown() {
         collectors.cancel()
         stores.values.forEach { it.clear() }
-        Dispatchers.resetMain()
     }
 
     private class FakeMiScooterConnection(

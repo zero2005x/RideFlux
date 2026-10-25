@@ -7,6 +7,7 @@ package com.rideflux.app.ui.dashboard
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import com.rideflux.app.testing.MainDispatcherRule
 import com.rideflux.domain.connection.WheelConnection
 import com.rideflux.domain.repository.DiscoveredWheel
 import com.rideflux.domain.repository.WheelRepository
@@ -24,13 +25,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -52,15 +50,12 @@ class DashboardViewModelBatteryPackTest {
     private val packs = FakePacks()
     private lateinit var viewModel: DashboardViewModel
 
-    @Before
-    fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
-    }
+    @get:Rule
+    val mainDispatcher = MainDispatcherRule()
 
     @After
     fun tearDown() {
         collectors.cancel()
-        Dispatchers.resetMain()
     }
 
     private fun createViewModel() {
