@@ -76,6 +76,13 @@ class WheelRepositoryImpl private constructor(
      * (the old in-memory `manualFamilies` map could not survive one).
      */
     private val savedFamilyHints: (String) -> WheelFamily?,
+    /**
+     * Receive-path diagnostic sink handed to every connection this repository
+     * opens. `:app` wires it to the on-device diagnostic ring log, so the report
+     * a rider exports from Settings says whether a silent wheel sent bytes at
+     * all. Default is a no-op so tests and other callers need no sink.
+     */
+    private val onRxDiagnostics: (String) -> Unit = {},
 ) : WheelRepository {
     /** Production constructor: optional persisted hint, no test connection factory. */
     constructor(
@@ -83,7 +90,8 @@ class WheelRepositoryImpl private constructor(
         rootScope: CoroutineScope,
         codecFactory: BleWheelCodecFactory = WheelCodecFactoryImpl(),
         savedFamilyHints: (String) -> WheelFamily? = { null },
-    ) : this(context, rootScope, codecFactory, null, savedFamilyHints)
+        onRxDiagnostics: (String) -> Unit = {},
+    ) : this(context, rootScope, codecFactory, null, savedFamilyHints, onRxDiagnostics)
 
     /**
      * Test seam. Kept as a separate overload with the factory last so
@@ -476,6 +484,7 @@ class WheelRepositoryImpl private constructor(
                 val family = requireNotNull(resolution.family) { "usable resolution without family" }
                 codecFactory.forFamilyWithAddress(family, address)
             },
+            onRxDiagnostics = onRxDiagnostics,
         )
     }
 
