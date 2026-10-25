@@ -31,6 +31,16 @@ class ThresholdMonitor(
     private val _alerts = MutableSharedFlow<ThresholdAlert>(extraBufferCapacity = 8)
     val alerts: SharedFlow<ThresholdAlert> = _alerts.asSharedFlow()
 
+    /**
+     * Timestamp of the last snapshot whose speed was freshly decoded.
+     *
+     * [WheelTelemetry.timestampMillis] only moves when a frame that carries speed refreshed the
+     * snapshot (the family codecs re-send the previous speed on every other packet). The other
+     * kinds keep being evaluated on every emission, because their frames really do carry new
+     * values.
+     */
+    private var lastSpeedSampleMillis: Long = Long.MIN_VALUE
+
     private val collectionJob: Job = scope.launch {
         telemetry.collect { sample -> evaluate(sample, thresholds.value) }
     }
@@ -40,10 +50,17 @@ class ThresholdMonitor(
     private suspend fun evaluate(sample: WheelTelemetry, limits: AlertThresholds) {
         if (!limits.enabled) {
             gates.values.forEach { it.consecutive = 0; it.armed = true }
+            lastSpeedSampleMillis = Long.MIN_VALUE
             return
         }
-        checkHigh(Kind.SPEED, sample.speedKmh?.let(::abs), limits.speedLimitKmh) {
-            ThresholdAlert.Overspeed(it, limits.speedLimitKmh)
+        // Count the speed debounce on new speed samples only. Counting every emission would let a
+        // stopped speed stream clear the debounce on unrelated packets and stamp an overspeed alert
+        // with the time of a frame that never measured it.
+        if (sample.timestampMillis != lastSpeedSampleMillis) {
+            lastSpeedSampleMillis = sample.timestampMillis
+            checkHigh(Kind.SPEED, sample.speedKmh?.let(::abs), limits.speedLimitKmh) {
+                ThresholdAlert.Overspeed(it, limits.speedLimitKmh)
+            }
         }
         checkHigh(Kind.TEMPERATURE, sample.mosTemperatureC, limits.temperatureLimitC) {
             ThresholdAlert.OverTemperature(it, limits.temperatureLimitC)

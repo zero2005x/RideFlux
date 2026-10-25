@@ -300,8 +300,12 @@ class InmotionI2WheelCodec(
         if (model?.key == "v11y" && !firmwareVerified(s)) return null
         val core = InmotionI2RealtimeCore.parse(frame.data)
 
+        // Only a record that really decodes a speed may move the snapshot's
+        // freshness stamp. A core-only or faults-only record re-sends the previous
+        // speed, and re-dating it would keep a stopped speed stream looking live
+        // for the bridge (v3 flags bit0), the HUD's STALE badge and the recorder.
+        var carriedSpeed = false
         var merged = s.last.copy(
-            timestampMillis = now,
             voltageV = core.voltageV.toFloat(),
             currentA = core.currentA.toFloat(),
         )
@@ -312,6 +316,7 @@ class InmotionI2WheelCodec(
             isV11EarlyLayout(s) -> {
                 if (frame.data.size >= InmotionI2RealtimeV11Early.MIN_DATA_SIZE) {
                     freshSpeed = true
+                    carriedSpeed = true
                     val t = InmotionI2RealtimeV11Early.parse(frame.data)
                     merged = merged.copy(
                         speedKmh = t.speedKmh.toFloat(),
@@ -332,6 +337,9 @@ class InmotionI2WheelCodec(
                 // The 74-byte guard passed, so speed was decoded from this record
                 // (vendor `speed` at 0x08; 0x06 is the unexposed charge current).
                 freshSpeed = true
+                // The decoded speed also refreshes the snapshot stamp: without it a
+                // V11Y session would read as permanently stale.
+                carriedSpeed = true
                 val t = InmotionI2RealtimeV11Y.parse(frame.data)
                 merged = merged.copy(
                     voltageV = t.voltageV.toFloat(),
@@ -351,6 +359,7 @@ class InmotionI2WheelCodec(
                 }
             }
         }
+        if (carriedSpeed) merged = merged.copy(timestampMillis = now)
         s.last = merged
         return DecodeEvent.TelemetryUpdate(merged, freshSpeed = freshSpeed)
     }

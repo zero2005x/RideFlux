@@ -150,8 +150,10 @@ class KingSongWheelCodec(
                 }
                 is KingSongFrame.LivePageB -> {
                     s.lastPageSeen = KingSongDecoder.CMD_LIVE_PAGE_B
+                    // No `timestampMillis = now`: page B has no speed field, so the
+                    // snapshot keeps page A's stamp. Re-dating it would keep a stopped
+                    // page A stream looking fresh for the bridge, HUD and recorder.
                     val merged = s.last.copy(
-                        timestampMillis = now,
                         tripDistanceMetres = frame.tripDistanceMeters.toInt(),
                         boardTemperatureC = frame.temperatureCelsius.toFloat(),
                         chargingState = if (frame.charging) ChargingState.CHARGING
