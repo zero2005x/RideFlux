@@ -7,8 +7,10 @@ package com.rideflux.app.backup
 import com.rideflux.app.BuildConfig
 import com.rideflux.domain.ride.ImportResult
 import com.rideflux.domain.ride.Trip
+import com.rideflux.domain.ride.TripEndReason
 import com.rideflux.domain.ride.TripRepository
 import com.rideflux.domain.ride.TripSample
+import com.rideflux.domain.ride.TripVehicleCategory
 import com.rideflux.domain.settings.AlertThresholds
 import com.rideflux.domain.settings.AppSettings
 import com.rideflux.domain.settings.HudLayoutProfile
@@ -93,6 +95,13 @@ class TripBackupManager @Inject constructor(
                 val model = trip.wheelModel
                 if (model != null) {
                     append("      \"wheelModel\": \"${escapeJson(model)}\",\n")
+                }
+                // Added with schema version 2. Additive and optional on purpose:
+                // CURRENT_SCHEMA_VERSION stays 1 so a backup written here still
+                // imports in an older build, which simply ignores the two keys.
+                append("      \"vehicleCategory\": \"${trip.vehicleCategory.name}\",\n")
+                trip.endReason?.let { reason ->
+                    append("      \"endReason\": \"${reason.name}\",\n")
                 }
                 append("      \"startedAtMillis\": ${trip.startedAtMillis},\n")
                 val ended = trip.endedAtMillis
@@ -210,6 +219,12 @@ class TripBackupManager @Inject constructor(
                 endBatteryPercent = tripObj.getFloat("endBatteryPercent"),
                 maxPwmPercent = tripObj.getFloat("maxPwmPercent"),
                 maxMosTemperatureC = tripObj.getFloat("maxMosTemperatureC"),
+                // Absent in a backup from before schema version 2, and an
+                // unrecognised value is never promoted to a wheel or a reason.
+                vehicleCategory = TripVehicleCategory.fromStored(
+                    tripObj.getString("vehicleCategory"),
+                ),
+                endReason = TripEndReason.fromStored(tripObj.getString("endReason")),
             )
 
             val samplesList = mutableListOf<TripSample>()

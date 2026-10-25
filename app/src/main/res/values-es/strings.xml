@@ -414,4 +414,13 @@
     <string name="command_failed_invalid">Comando rechazado: %1$s</string>
     <string name="command_failed_transport">El comando no llegó a la rueda.</string>
     <string name="command_failed_not_connected">No conectado.</string>
+    <string name="trip_vehicle_category_wheel">Monociclo</string>
+    <string name="trip_vehicle_category_scooter">Patinete</string>
+    <string name="trip_end_reason_user">Finalizado: detenido por el piloto</string>
+    <string name="trip_end_reason_switch">Finalizado: vehículo cambiado</string>
+    <string name="trip_end_reason_disconnect">Finalizado: conexión perdida</string>
+    <string name="trip_end_reason_idle">Finalizado: inactivo</string>
+    <string name="trip_end_reason_stale">Finalizado: telemetría detenida</string>
+    <string name="trip_end_reason_recovered">Finalizado: recuperado tras una interrupción</string>
+    <string name="trip_card_meta">%1$s · %2$s</string>
 </resources>

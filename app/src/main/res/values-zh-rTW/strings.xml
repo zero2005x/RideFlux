@@ -410,4 +410,13 @@
     <string name="command_failed_invalid">命令遭拒絕：%1$s</string>
     <string name="command_failed_transport">命令未送達車輛。</string>
     <string name="command_failed_not_connected">未連線</string>
+    <string name="trip_vehicle_category_wheel">獨輪車</string>
+    <string name="trip_vehicle_category_scooter">滑板車</string>
+    <string name="trip_end_reason_user">已結束：騎士停止</string>
+    <string name="trip_end_reason_switch">已結束：切換車輛</string>
+    <string name="trip_end_reason_disconnect">已結束：連線中斷</string>
+    <string name="trip_end_reason_idle">已結束：閒置</string>
+    <string name="trip_end_reason_stale">已結束：遙測停止</string>
+    <string name="trip_end_reason_recovered">已結束：中斷後恢復</string>
+    <string name="trip_card_meta">%1$s · %2$s</string>
 </resources>

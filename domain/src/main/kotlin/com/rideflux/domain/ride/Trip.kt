@@ -4,6 +4,16 @@
  */
 package com.rideflux.domain.ride
 
+/**
+ * One stored ride.
+ *
+ * [wheelAddress] / [wheelModel] carry the **vehicle** address and model for
+ * every category, including scooters: the names are historical (wheels were
+ * the only vehicle that could own a trip when the column was added) and the
+ * persisted column names are kept so the migration does not have to rebuild
+ * the table. New code reads them as the vehicle identity; [vehicleCategory]
+ * and [endReason] were added in Room version 2.
+ */
 data class Trip(
     val id: Long = 0L,
     val wheelAddress: String,
@@ -18,6 +28,10 @@ data class Trip(
     val endBatteryPercent: Float? = null,
     val maxPwmPercent: Float? = null,
     val maxMosTemperatureC: Float? = null,
+    /** Category of the vehicle that recorded this trip; [TripVehicleCategory.UNKNOWN] when not known. */
+    val vehicleCategory: TripVehicleCategory = TripVehicleCategory.UNKNOWN,
+    /** Why the recording ended, or `null` while it is running or when it was not attributable. */
+    val endReason: TripEndReason? = null,
 )
 
 data class TripSample(

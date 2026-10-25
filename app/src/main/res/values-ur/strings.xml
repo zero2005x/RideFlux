@@ -413,4 +413,13 @@
     <string name="command_failed_invalid">کمانڈ مسترد: %1$s</string>
     <string name="command_failed_transport">کمانڈ وہیل تک نہیں پہنچی۔</string>
     <string name="command_failed_not_connected">منسلک نہیں</string>
+    <string name="trip_vehicle_category_wheel">وہیل</string>
+    <string name="trip_vehicle_category_scooter">اسکوٹر</string>
+    <string name="trip_end_reason_user">ختم: سوار نے روکا</string>
+    <string name="trip_end_reason_switch">ختم: گاڑی تبدیل</string>
+    <string name="trip_end_reason_disconnect">ختم: کنکشن منقطع</string>
+    <string name="trip_end_reason_idle">ختم: بیکار</string>
+    <string name="trip_end_reason_stale">ختم: ٹیلیمیٹری رک گئی</string>
+    <string name="trip_end_reason_recovered">ختم: رکاوٹ کے بعد بحال</string>
+    <string name="trip_card_meta">%1$s · %2$s</string>
 </resources>

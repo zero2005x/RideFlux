@@ -153,6 +153,17 @@ fun TripCard(trip: Trip, onClick: () -> Unit, modifier: Modifier = Modifier) {
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // Two vehicles can share a model name, and a ride that ended by
+            // itself reads differently from one the rider stopped.
+            Text(
+                stringResource(
+                    R.string.trip_card_meta,
+                    stringResource(tripVehicleCategoryLabelRes(trip.vehicleCategory)),
+                    stringResource(tripEndReasonLabelRes(trip.endReason)),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -219,6 +230,14 @@ fun TripDetailScreen(
         ) {
             Text(trip.wheelModel ?: trip.wheelAddress, style = MaterialTheme.typography.headlineSmall)
             val dash = stringResource(R.string.value_unavailable)
+            Text(
+                stringResource(
+                    R.string.trip_card_meta,
+                    stringResource(tripVehicleCategoryLabelRes(trip.vehicleCategory)),
+                    stringResource(tripEndReasonLabelRes(trip.endReason)),
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(
                 stringResource(
                     R.string.trip_summary_detail,

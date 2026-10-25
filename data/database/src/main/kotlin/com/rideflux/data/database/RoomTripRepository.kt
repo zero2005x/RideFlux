@@ -9,6 +9,8 @@ import com.rideflux.domain.ride.ImportResult
 import com.rideflux.domain.ride.Trip
 import com.rideflux.domain.ride.TripRepository
 import com.rideflux.domain.ride.TripSample
+import com.rideflux.domain.ride.TripEndReason
+import com.rideflux.domain.ride.TripVehicleCategory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -47,7 +49,8 @@ class RoomTripRepository(
 
     override suspend fun deleteTrip(tripId: Long) = dao.deleteTrip(tripId)
     override suspend fun clearAll() = dao.clearAll()
-    override suspend fun recoverIncompleteTrips() = dao.recoverIncompleteTrips()
+    override suspend fun recoverIncompleteTrips() =
+        dao.recoverIncompleteTrips(TripEndReason.RECOVERED.name)
 
     override suspend fun importTrips(
         tripsWithSamples: List<Pair<Trip, List<TripSample>>>,
@@ -95,12 +98,16 @@ internal fun TripEntity.toDomain() = Trip(
     id, wheelAddress, wheelModel, startedAtMillis, endedAtMillis, distanceMetres,
     durationSeconds, maxSpeedKmh, avgSpeedKmh, startBatteryPercent,
     endBatteryPercent, maxPwmPercent, maxMosTemperatureC,
+    vehicleCategory = TripVehicleCategory.fromStored(vehicleCategory),
+    endReason = TripEndReason.fromStored(endReason),
 )
 
 internal fun Trip.toEntity() = TripEntity(
     id, wheelAddress, wheelModel, startedAtMillis, endedAtMillis, distanceMetres,
     durationSeconds, maxSpeedKmh, avgSpeedKmh, startBatteryPercent,
     endBatteryPercent, maxPwmPercent, maxMosTemperatureC,
+    vehicleCategory = vehicleCategory.name,
+    endReason = endReason?.name,
 )
 
 internal fun TripSampleEntity.toDomain() = TripSample(

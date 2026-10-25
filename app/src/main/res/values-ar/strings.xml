@@ -421,4 +421,13 @@
     <string name="command_failed_invalid">تم رفض الأمر: %1$s</string>
     <string name="command_failed_transport">لم يصل الأمر إلى العجلة.</string>
     <string name="command_failed_not_connected">غير متصل</string>
+    <string name="trip_vehicle_category_wheel">عجلة</string>
+    <string name="trip_vehicle_category_scooter">سكوتر</string>
+    <string name="trip_end_reason_user">انتهت: أوقفها الراكب</string>
+    <string name="trip_end_reason_switch">انتهت: تبديل المركبة</string>
+    <string name="trip_end_reason_disconnect">انتهت: انقطع الاتصال</string>
+    <string name="trip_end_reason_idle">انتهت: خمول</string>
+    <string name="trip_end_reason_stale">انتهت: توقف القياس</string>
+    <string name="trip_end_reason_recovered">انتهت: استُعيدت بعد انقطاع</string>
+    <string name="trip_card_meta">%1$s · %2$s</string>
 </resources>

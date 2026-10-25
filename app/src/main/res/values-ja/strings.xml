@@ -410,4 +410,13 @@
     <string name="command_failed_invalid">コマンドが拒否されました: %1$s</string>
     <string name="command_failed_transport">コマンドがホイールに届きませんでした。</string>
     <string name="command_failed_not_connected">未接続</string>
+    <string name="trip_vehicle_category_wheel">ホイール</string>
+    <string name="trip_vehicle_category_scooter">スクーター</string>
+    <string name="trip_end_reason_user">終了：ライダーが停止</string>
+    <string name="trip_end_reason_switch">終了：車両を切り替え</string>
+    <string name="trip_end_reason_disconnect">終了：接続が切れました</string>
+    <string name="trip_end_reason_idle">終了：アイドル</string>
+    <string name="trip_end_reason_stale">終了：テレメトリ停止</string>
+    <string name="trip_end_reason_recovered">終了：中断後に復帰</string>
+    <string name="trip_card_meta">%1$s · %2$s</string>
 </resources>

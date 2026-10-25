@@ -22,7 +22,9 @@ import com.rideflux.app.MainActivity
 import com.rideflux.app.R
 import com.rideflux.core.location.TripLocationSource
 import com.rideflux.data.bridge.DiagnosticLogs
+import com.rideflux.domain.device.PlevCategory
 import com.rideflux.domain.repository.WheelRepository
+import com.rideflux.domain.ride.TripEndReason
 import com.rideflux.domain.ride.TripRepository
 import com.rideflux.domain.ride.TripSample
 import com.rideflux.domain.wheel.WheelFamily
@@ -35,7 +37,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 data class RecordingUiState(
@@ -70,6 +74,9 @@ class RecordingService : Service() {
         }
         val address = intent?.getStringExtra(EXTRA_ADDRESS) ?: return START_NOT_STICKY
         val family = intent.getStringExtra(EXTRA_FAMILY)?.let { runCatching { WheelFamily.valueOf(it) }.getOrNull() }
+        val category = intent.getStringExtra(EXTRA_CATEGORY)
+            ?.let { runCatching { PlevCategory.valueOf(it) }.getOrNull() }
+            ?: PlevCategory.WHEEL
         try {
             startForegroundCompat(locationSource.hasPermission())
         } catch (error: RuntimeException) {
@@ -78,16 +85,17 @@ class RecordingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (recordingJob?.isCompleted != false) recordingJob = scope.launch { record(address, family) }
+        if (recordingJob?.isCompleted != false) recordingJob = scope.launch { record(address, family, category) }
         return START_NOT_STICKY
     }
 
-    private suspend fun record(address: String, family: WheelFamily?) {
+    private suspend fun record(address: String, family: WheelFamily?, category: PlevCategory) {
         try {
             RecordingSession(wheelRepository, tripRepository, locationSource, _state,
                 onError = { Log.e(TAG, "Recording failed", it) },
                 onEvent = { DiagnosticLogs.record("recording", it) },
-            ).record(address, family)
+                requestedEndReason = { requestedEndReason.value },
+            ).record(address, family, category)
         } finally {
             stopSelf()
         }
@@ -147,18 +155,41 @@ class RecordingService : Service() {
         private const val ACTION_STOP = "com.rideflux.app.recording.STOP"
         private const val EXTRA_ADDRESS = "address"
         private const val EXTRA_FAMILY = "family"
+        private const val EXTRA_CATEGORY = "category"
         private const val CHANNEL_ID = "ride_recording"
         private const val NOTIFICATION_ID = 201
 
         private val _state = MutableStateFlow(RecordingUiState())
         val state: StateFlow<RecordingUiState> = _state.asStateFlow()
 
-        fun start(context: Context, address: String, family: WheelFamily?) {
+        /**
+         * A stop reason that is more specific than "the rider stopped".
+         *
+         * Set immediately before the stop intent, consumed once by the session
+         * that is ending, and cleared afterwards. Static like [_state] because
+         * the service is started by intent rather than held by a client.
+         */
+        private val requestedEndReason = MutableStateFlow<TripEndReason?>(null)
+
+        /** How long [stopForSwitch] waits for the trip row before giving up. */
+        private const val SWITCH_END_TIMEOUT_MILLIS = 30_000L
+
+        fun start(
+            context: Context,
+            address: String,
+            family: WheelFamily?,
+            category: PlevCategory = PlevCategory.WHEEL,
+        ) {
             if (_state.value.isRecording) return
+            // A new trip starts with no pending stop reason: a request that was
+            // abandoned (if it timed out or the process was killed mid-stop) must
+            // not be inherited by the next recording.
+            requestedEndReason.value = null
             val intent = Intent(context, RecordingService::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_ADDRESS, address)
                 .putExtra(EXTRA_FAMILY, family?.name)
+                .putExtra(EXTRA_CATEGORY, category.name)
             try {
                 ContextCompat.startForegroundService(context, intent)
             } catch (error: IllegalStateException) {
@@ -170,6 +201,43 @@ class RecordingService : Service() {
 
         fun stop(context: Context) {
             context.startService(Intent(context, RecordingService::class.java).setAction(ACTION_STOP))
+        }
+
+        /**
+         * Ends the active trip with [TripEndReason.SWITCH] and returns once the
+         * trip row has been finalized.
+         *
+         * This is the API a device switch uses before it connects the next
+         * vehicle, so one ride can never mix two vehicles: the recording session
+         * holds its own refcounted handle, and only after this returns has it
+         * released that handle and written the end reason.
+         *
+         * A stop that has not finished within [timeoutMillis] returns `false`
+         * without losing the reason: the request stays pending until the session
+         * that received it finalizes, and it is dropped when the next recording
+         * starts, so it cannot be inherited by a later trip.
+         *
+         * @return `true` when a recording was ended (or was already ending) and
+         *   the row is closed; `false` when nothing was recording, in which case
+         *   no intent is sent and no reason is stored.
+         */
+        suspend fun stopForSwitch(
+            context: Context,
+            timeoutMillis: Long = SWITCH_END_TIMEOUT_MILLIS,
+        ): Boolean {
+            if (!_state.value.isRecording) return false
+            requestedEndReason.value = TripEndReason.SWITCH
+            context.startService(
+                Intent(context, RecordingService::class.java).setAction(ACTION_STOP),
+            )
+            // The session clears isRecording only after finishTrip(), so this is
+            // also the "the row is written" signal. The pending reason is *not*
+            // cleared here: a stop that outlives this await must still be labelled
+            // switch when it finally finalizes. `start()` clears it instead, so it
+            // can never reach a later trip.
+            return withTimeoutOrNull(timeoutMillis) {
+                _state.first { !it.isRecording }
+            } != null
         }
 
         fun hasLocationPermission(context: Context): Boolean = ContextCompat.checkSelfPermission(
