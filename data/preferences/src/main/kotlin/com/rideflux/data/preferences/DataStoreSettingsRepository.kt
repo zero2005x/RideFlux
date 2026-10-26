@@ -9,6 +9,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -20,17 +21,15 @@ import com.rideflux.domain.settings.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
-import java.io.IOException
 
 private val Context.rideFluxSettings by preferencesDataStore(name = "rideflux_settings")
 
 class DataStoreSettingsRepository internal constructor(
     private val dataStore: DataStore<Preferences>,
     scope: CoroutineScope,
+    private val diagnostics: DataStoreReadDiagnostics = DataStoreReadDiagnostics.Logcat,
 ) : SettingsRepository {
     constructor(
         context: Context,
@@ -38,22 +37,20 @@ class DataStoreSettingsRepository internal constructor(
     ) : this(context.applicationContext.rideFluxSettings, scope)
 
     override val settings: StateFlow<AppSettings> = dataStore.data
-        .catch { error ->
-            if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences())
-            else throw error
-        }
+        .retryTransientDataStoreReads(STORE_NAME, diagnostics)
         .map(::toSettings)
         .stateIn(scope, SharingStarted.Eagerly, AppSettings())
 
-    override suspend fun current(): AppSettings = toSettings(
-        dataStore.data.catch { error ->
-            if (error is IOException) emit(androidx.datastore.preferences.core.emptyPreferences())
-            else throw error
-        }.first(),
-    )
+    override suspend fun current(): AppSettings =
+        dataStore.readPreferencesWithRetry(
+            STORE_NAME,
+            diagnostics,
+            fallback = { toSettings(emptyPreferences()) },
+            decode = ::toSettings,
+        )
 
     override suspend fun updateSettings(settings: AppSettings) {
-        dataStore.edit { p ->
+        dataStore.editWithWarmRead { p ->
             p[Keys.HUD_PROFILES] = encodeProfiles(settings.hudProfiles)
             p[Keys.SPEED_LIMIT] = settings.alertThresholds.speedLimitKmh
             p[Keys.TEMP_LIMIT] = settings.alertThresholds.temperatureLimitC
@@ -98,7 +95,7 @@ class DataStoreSettingsRepository internal constructor(
         setBoolean(Keys.BRIDGE_STANDBY_LOW_LATENCY, value)
 
     override suspend fun setHudPeerMac(value: String?) {
-        dataStore.edit { preferences ->
+        dataStore.editWithWarmRead { preferences ->
             val normalised = value?.trim()?.uppercase()?.takeIf(String::isNotEmpty)
             if (normalised == null) preferences.remove(Keys.HUD_PEER_MAC)
             else preferences[Keys.HUD_PEER_MAC] = normalised
@@ -106,7 +103,7 @@ class DataStoreSettingsRepository internal constructor(
     }
 
     override suspend fun setRingKeyCode(value: Int?) {
-        dataStore.edit { preferences ->
+        dataStore.editWithWarmRead { preferences ->
             if (value == null) preferences.remove(Keys.RING_KEY_CODE)
             else preferences[Keys.RING_KEY_CODE] = value
         }
@@ -117,7 +114,7 @@ class DataStoreSettingsRepository internal constructor(
 
     override suspend fun setHudProfile(id: String, profile: HudLayoutProfile) {
         require(id.matches(Regex("[A-Za-z0-9_-]{1,64}")))
-        dataStore.edit { p ->
+        dataStore.editWithWarmRead { p ->
             val profiles = decodeProfiles(p[Keys.HUD_PROFILES]).toMutableMap()
             profiles[id] = profile.normalized()
             p[Keys.HUD_PROFILES] = encodeProfiles(profiles)
@@ -125,7 +122,7 @@ class DataStoreSettingsRepository internal constructor(
     }
 
     override suspend fun setPreferredGlassesMac(value: String?) {
-        dataStore.edit { preferences ->
+        dataStore.editWithWarmRead { preferences ->
             val normalised = value?.trim()?.uppercase()?.takeIf(String::isNotEmpty)
             if (normalised == null) preferences.remove(Keys.PREFERRED_GLASSES_MAC)
             else preferences[Keys.PREFERRED_GLASSES_MAC] = normalised
@@ -134,11 +131,11 @@ class DataStoreSettingsRepository internal constructor(
 
     private suspend fun setFloat(key: Preferences.Key<Float>, value: Float, range: ClosedFloatingPointRange<Float>) {
         require(value.isFinite() && value in range) { "$value is outside $range" }
-        dataStore.edit { it[key] = value }
+        dataStore.editWithWarmRead { it[key] = value }
     }
 
     private suspend fun setBoolean(key: Preferences.Key<Boolean>, value: Boolean) {
-        dataStore.edit { it[key] = value }
+        dataStore.editWithWarmRead { it[key] = value }
     }
 
     private fun toSettings(p: Preferences) = AppSettings(
@@ -159,6 +156,10 @@ class DataStoreSettingsRepository internal constructor(
         hudMirrorHorizontally = p[Keys.HUD_MIRROR_HORIZONTALLY] ?: false,
         preferredGlassesMac = p[Keys.PREFERRED_GLASSES_MAC],
     )
+
+    private companion object {
+        const val STORE_NAME = "settings"
+    }
 
     private object Keys {
         val HUD_PROFILES = stringPreferencesKey("hud_profiles")

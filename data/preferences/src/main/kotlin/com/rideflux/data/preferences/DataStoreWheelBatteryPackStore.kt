@@ -8,17 +8,14 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.rideflux.domain.wheel.WheelBatteryPackStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import java.io.IOException
 
 private val Context.rideFluxWheelPacks by preferencesDataStore(name = "rideflux_wheel_battery_packs")
 
@@ -31,6 +28,7 @@ private val Context.rideFluxWheelPacks by preferencesDataStore(name = "rideflux_
 class DataStoreWheelBatteryPackStore internal constructor(
     private val dataStore: DataStore<Preferences>,
     scope: CoroutineScope,
+    private val diagnostics: DataStoreReadDiagnostics = DataStoreReadDiagnostics.Logcat,
 ) : WheelBatteryPackStore {
     constructor(
         context: Context,
@@ -38,9 +36,7 @@ class DataStoreWheelBatteryPackStore internal constructor(
     ) : this(context.applicationContext.rideFluxWheelPacks, scope)
 
     override val seriesCells: StateFlow<Map<String, Int>> = dataStore.data
-        .catch { error ->
-            if (error is IOException) emit(emptyPreferences()) else throw error
-        }
+        .retryTransientDataStoreReads(STORE_NAME, diagnostics)
         .map(::toMap)
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
@@ -50,7 +46,7 @@ class DataStoreWheelBatteryPackStore internal constructor(
         require(cells == null || cells in WheelBatteryPackStore.SUPPORTED_SERIES_CELLS) {
             "$cells cells is not one of ${WheelBatteryPackStore.SUPPORTED_SERIES_CELLS}"
         }
-        dataStore.edit { preferences ->
+        dataStore.editWithWarmRead { preferences ->
             val preferenceKey = intPreferencesKey(PREFIX + key)
             if (cells == null) preferences.remove(preferenceKey) else preferences[preferenceKey] = cells
         }
@@ -67,6 +63,7 @@ class DataStoreWheelBatteryPackStore internal constructor(
         }.toMap()
 
     private companion object {
+        const val STORE_NAME = "wheel battery packs"
         const val PREFIX = "cells_"
     }
 }
