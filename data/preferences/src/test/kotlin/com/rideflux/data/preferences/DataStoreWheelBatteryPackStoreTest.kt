@@ -24,7 +24,7 @@ import org.robolectric.RuntimeEnvironment
 class DataStoreWheelBatteryPackStoreTest {
 
     private suspend fun DataStoreWheelBatteryPackStore.awaitState(expected: Map<String, Int>) =
-        withTimeout(5_000) { seriesCells.first { it == expected } }
+        withTimeout(STORE_AWAIT_HANG_GUARD_MS) { seriesCells.first { it == expected } }
 
     @Test
     fun answersBelongToOneWheelSurviveRestartAndRejectNonsense() = runBlocking {
