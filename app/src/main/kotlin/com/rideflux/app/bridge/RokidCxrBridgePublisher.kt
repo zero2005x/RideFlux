@@ -79,6 +79,13 @@ internal class RokidCxrBridgePublisher(
     @Volatile private var running = false
     @Volatile private var connected = false
     @Volatile private var reinitializing = false
+
+    /**
+     * Set by [stop]. Shutdown can claim this publisher while the service's open job is still
+     * between construction and [open]; a stopped publisher must not probe Bluetooth, re-arm the
+     * CXR SDK or wait out another connection attempt.
+     */
+    @Volatile private var stopped = false
     @Volatile private var targetDevice: BluetoothDevice? = null
 
     private val api: CxrApi by lazy { CxrApi.getInstance() }
@@ -158,6 +165,7 @@ internal class RokidCxrBridgePublisher(
      * advertised nothing for the HUD to find.
      */
     override suspend fun open(): Boolean {
+        if (stopped) return false
         val pending = beginOpen() ?: return false
         // armConnectionTimeout always resolves `pending`; the outer
         // bound only covers an SDK that never calls back at all.
@@ -178,6 +186,9 @@ internal class RokidCxrBridgePublisher(
      */
     @Synchronized
     private fun beginOpen(): CompletableDeferred<Boolean>? {
+        // Checked again under the same monitor as stop(): open()'s fast path can lose the race
+        // between its field read and this call, but then stop() has already run.
+        if (stopped) return null
         if (running) return firstAttempt ?: CompletableDeferred(connected)
         val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)
             ?.adapter
@@ -225,6 +236,7 @@ internal class RokidCxrBridgePublisher(
 
     @Synchronized
     override fun stop() {
+        stopped = true
         running = false
         connected = false
         reinitializing = false

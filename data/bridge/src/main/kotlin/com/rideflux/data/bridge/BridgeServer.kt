@@ -88,6 +88,14 @@ class BridgeServer(
 
     @Volatile private var gattServer: BluetoothGattServer? = null
     @Volatile private var advertiser: BluetoothLeAdvertiser? = null
+
+    /**
+     * Set by [stop]. A server instance is single-use: opening a GATT server is the expensive,
+     * side-effecting half of the transport, and a caller that raced shutdown can reach [open]
+     * after the owner already called [stop]. Refusing here keeps that late call from registering
+     * a second server and advertising it for a service that is already gone.
+     */
+    @Volatile private var stopped = false
     @Volatile private var telemetryChar: BluetoothGattCharacteristic? = null
     @Volatile private var collectionJob: Job? = null
     @Volatile private var advertiseLowLatency: Boolean = false
@@ -126,13 +134,16 @@ class BridgeServer(
      * Begin advertising. Safe to call multiple times — the first call
      * wins; subsequent calls are no-ops until [stop].
      *
-     * Blocks for up to [SERVICE_ADD_TIMEOUT_MILLIS] waiting for the
-     * GATT service registration to be confirmed, so call it off the
-     * main thread. The wait happens outside this object's monitor, so a
-     * concurrent [stop] is never delayed by it.
+     * [stop] is terminal: once it has run, [open] returns false without
+     * touching the Bluetooth stack, even when the call races the
+     * shutdown. Blocks for up to [SERVICE_ADD_TIMEOUT_MILLIS] waiting
+     * for the GATT service registration to be confirmed, so call it off
+     * the main thread. The wait happens outside this object's monitor,
+     * so a concurrent [stop] is never delayed by it.
      */
     fun open(): Boolean {
         val latch = synchronized(this) {
+            if (stopped) return false
             if (gattServer != null) return true
             beginOpenLocked()
         } ?: return false
@@ -234,7 +245,12 @@ class BridgeServer(
      * frames — a half-started leak.
      */
     private fun finishOpenLocked(registered: Boolean): Boolean {
-        // stop() may have run while open() was waiting off-monitor.
+        // stop() may have run while open() was waiting off-monitor. It is terminal, so the
+        // server registered above (if any) must not survive it.
+        if (stopped) {
+            teardownServerLocked()
+            return false
+        }
         if (gattServer == null) return false
         if (!registered) {
             Log.e(TAG, "GATT service registration not confirmed; aborting bridge startup")
@@ -318,9 +334,13 @@ class BridgeServer(
         return started
     }
 
-    /** Tear everything down. Safe to call when not started. */
+    /**
+     * Tear everything down. Safe to call when not started, and terminal: any later [open]
+     * refuses instead of registering a second server for the same instance.
+     */
     @Synchronized
     fun stop() {
+        stopped = true
         collectionJob?.cancel()
         collectionJob = null
 
