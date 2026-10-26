@@ -256,21 +256,55 @@ class BridgeService : Service() {
         GlassesLinkPreferences.write(this, mode)
         if (_linkMode.value == mode && publisher != null) return
         _linkMode.value = mode
-        publisherGeneration += 1L
-        openJob?.cancel()
-        openJob = null
-        val previous = publisher
-        publisher = null
-        previous?.stop()
+        val replaced = stopReplacedTransports()
         _linkState.value = GlassesLinkState.STOPPED
         // Bluetooth resource teardown is asynchronous on both the Android
         // stack and Rokid's SDK. Give the old transport time to release its
-        // advertiser/socket before opening the replacement.
+        // advertiser/socket before opening the replacement. A transport that
+        // was still being opened counts too: stopping it is what makes its
+        // late open() a no-op, and the replacement must not race it for the
+        // radio.
         ensureBridgeOpen(
-            initialDelayMillis = if (previous == null) 0L else PUBLISHER_SWITCH_SETTLE_MILLIS,
+            initialDelayMillis = if (replaced.isEmpty()) 0L else PUBLISHER_SWITCH_SETTLE_MILLIS,
         )
         Log.i(TAG, "glasses link mode changed to $mode")
         DiagnosticLogs.record(DIAG, "link mode $mode")
+    }
+
+    /**
+     * Replaces the current generation: cancels the open job, bumps [publisherGeneration] and takes
+     * over **both** the published transport and the one [ensureBridgeOpen] is still opening, then
+     * stops them.
+     *
+     * Claiming the in-flight transport is what keeps a generation bump from orphaning it. Without
+     * it the replacement job overwrites `openingPublisher`, the old job's [stopIfStillOwned] no
+     * longer matches its candidate, and a transport whose `open()` succeeds late (for example CXR
+     * connecting after the phone switched back to BLE) stays up for ever.
+     *
+     * The bump and the claim share [openLifecycleLock] with the job's publication block, so the
+     * job either publishes first (and its transport is in `publisher`, claimed here) or sees a
+     * stale generation and cannot publish at all. The caller stops the claimed transports outside
+     * the lock: `stop()` can block on the Bluetooth stack and the open job needs the lock for its
+     * bounded critical sections.
+     */
+    private fun stopReplacedTransports(): List<BridgePublisher> {
+        openJob?.cancel()
+        openJob = null
+        val claimed = synchronized(openLifecycleLock) { claimTransportsLocked() }
+        claimed.forEach { it.stop() }
+        return claimed
+    }
+
+    /**
+     * Bumps [publisherGeneration] and detaches both transports; call only while holding
+     * [openLifecycleLock]. The caller owns the returned transports and must stop them.
+     */
+    private fun claimTransportsLocked(): List<BridgePublisher> {
+        publisherGeneration += 1L
+        val claimed = listOfNotNull(openingPublisher, publisher).distinct()
+        openingPublisher = null
+        publisher = null
+        return claimed
     }
 
     private fun onBluetoothStateChanged(adapterState: Int) {
@@ -288,12 +322,7 @@ class BridgeService : Service() {
      */
     @Synchronized
     private fun releasePublisher() {
-        publisherGeneration += 1L
-        openJob?.cancel()
-        openJob = null
-        val previous = publisher
-        publisher = null
-        previous?.stop()
+        stopReplacedTransports()
         _linkState.value = GlassesLinkState.STOPPED
         // An approval prompt belonged to a connection that went down with the radio.
         _pendingAuthorization.value = null
@@ -322,9 +351,12 @@ class BridgeService : Service() {
                 ) {
                     val openingMode = _linkMode.value
                     // Construction is serialised with onDestroy(): shutdown either takes the
-                    // transport over (below) or forbids it, but never races the constructor.
+                    // transport over (below) or forbids it, but never races the constructor. A
+                    // generation bump during the while-check must also refuse construction: the
+                    // replacement job may already have registered its own transport in
+                    // `openingPublisher`, and a stale job must not overwrite that slot.
                     val opening: BridgePublisher = synchronized(openLifecycleLock) {
-                        if (destroyed) return@launch
+                        if (destroyed || generation != publisherGeneration) return@launch
                         val created = when (openingMode) {
                             GlassesLinkMode.ANDROID_BLE -> NativeBleBridgePublisher(
                                 context = applicationContext,
@@ -686,18 +718,17 @@ class BridgeService : Service() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(bluetoothStateReceiver) }
-        publisherGeneration += 1L
-        openJob?.cancel()
         // The open job outlives this call (open() can be blocked inside the transport), so the
-        // service takes every transport over here. Once this lock is released no publisher can be
-        // constructed, published or touched by that job again, even though it keeps running.
+        // service takes every transport over here. Bumping the generation, forbidding
+        // construction and detaching both transports happen in one critical section, so the job
+        // can neither publish nor re-register a transport afterwards. Once this lock is released
+        // no publisher can be constructed, published or touched by that job again, even though it
+        // keeps running.
         val transports = synchronized(openLifecycleLock) {
             destroyed = true
+            openJob?.cancel()
             openJob = null
-            val claimed = listOfNotNull(openingPublisher, publisher).distinct()
-            openingPublisher = null
-            publisher = null
-            claimed
+            claimTransportsLocked()
         }
         transports.forEach { it.stop() }
         target.value = null
