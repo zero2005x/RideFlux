@@ -92,6 +92,22 @@ class NativeBleBridgePublisherTest {
         assertEquals(listOf(GlassesLinkState.STARTING, GlassesLinkState.ERROR), states)
     }
 
+    /**
+     * Shutdown can stop the publisher before the retry loop's in-flight `open()` runs (the
+     * service claims the transport under `openLifecycleLock`). `stop()` is terminal, so that late
+     * open must not rebuild the GATT server or report another link state.
+     */
+    @Test
+    fun openAfterStopIsRefusedWithoutAskingTheServerToOpen() = runBlocking {
+        publisher.stop()
+        states.clear()
+
+        assertFalse(publisher.open())
+
+        verify(exactly = 0) { anyConstructed<BridgeServer>().open() }
+        assertTrue("open() must not report a state after stop()", states.isEmpty())
+    }
+
     @Test
     fun stopAndSourceAndPeerDecisionsAreDelegatedToTheServer() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)

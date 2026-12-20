@@ -75,6 +75,13 @@ internal class NativeBleBridgePublisher(
         )
     }
 
+    /**
+     * Set by [stop]. The publisher is single-use: shutdown can claim it while the service's open
+     * job is still between construction and [open], and that late call must not rebuild the
+     * transport.
+     */
+    @Volatile private var stopped = false
+
     // Advertised as service data so the glasses recognise this phone
     // across BLE address rotation; see BridgePairingStore.
     private val server = BridgeServer(
@@ -113,8 +120,13 @@ internal class NativeBleBridgePublisher(
     }
 
     override suspend fun open(): Boolean {
+        if (stopped) return false
         onState(GlassesLinkState.STARTING)
         val opened = server.open()
+        // stop() may have run while BridgeServer.open() was waiting for the GATT registration;
+        // it has already torn down whatever was opened, so report failure without replacing the
+        // STOPPED state with ERROR.
+        if (stopped) return false
         onState(if (opened) GlassesLinkState.READY else GlassesLinkState.ERROR)
         return opened
     }
@@ -123,6 +135,7 @@ internal class NativeBleBridgePublisher(
         server.attachSource(scope, source)
 
     override fun stop() {
+        stopped = true
         server.stop()
         onState(GlassesLinkState.STOPPED)
     }

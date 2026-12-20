@@ -27,6 +27,11 @@ import io.mockk.mockk
 import io.mockk.mockkConstructor
 import io.mockk.unmockkAll
 import io.mockk.verify
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -542,6 +547,76 @@ class BridgeServiceActionsTest {
         BridgeService.syncLinkMode(app)
         BridgeService.syncLinkMode(app) // once per process: the second call is a no-op
         assertNotNull(BridgeService.linkMode.value)
+    }
+
+    // ------------------------------------------------- shutdown ownership
+
+    /**
+     * The retry loop is a fire-and-forget job on the service's own scope and `open()` can block
+     * inside the transport for a long time, so `onDestroy()` must take the transport away from
+     * that job instead of leaving the teardown to it. This class removes the constructor mocks
+     * straight after `onDestroy()`; a job that still owns a publisher then reaches it from
+     * another thread and throws `io.mockk.MockKException: Bad constructor mock handler`, which
+     * kotlinx-coroutines-test reports as `UncaughtExceptionsBeforeTest` in whichever test starts
+     * the next `runTest`.
+     *
+     * The job is parked inside `open()` here, so the only way the transport can be stopped
+     * "in time" is for `onDestroy()` to claim and stop it synchronously. That claim is
+     * deterministic; the production race itself (a publisher built between the retry loop's
+     * `isActive` check and the constructor call, where cancellation has no suspension point to
+     * land on) cannot be steered from a test, so this test pins the mechanism that makes any
+     * such transport impossible to outlive the service.
+     */
+    @Test
+    fun destroyClaimsTheTransportTheOpenJobIsStillOpening() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val opened = AtomicInteger()
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, error -> uncaught += error }
+        var openJob: Job? = null
+        try {
+            coEvery { anyConstructed<NativeBleBridgePublisher>().open() } coAnswers {
+                opened.incrementAndGet()
+                entered.countDown()
+                release.await()
+                false
+            }
+            send(Intent(BridgeService.ACTION_START))
+            assertTrue("the bridge never reached the transport's open()", entered.await(10, TimeUnit.SECONDS))
+            openJob = BridgeService::class.java.getDeclaredField("openJob")
+                .apply { isAccessible = true }
+                .get(service) as Job
+            assertEquals(1, opened.get())
+
+            service.onDestroy()
+
+            try {
+                // onDestroy() must return with the transport stopped even though open() is
+                // still blocked: the service owns it, not the job that outlives the service.
+                verify(exactly = 1) { anyConstructed<NativeBleBridgePublisher>().stop() }
+            } finally {
+                // Mirror tearDown(): the mocks go away while the job is still inside open().
+                unmockkAll()
+                release.countDown()
+                awaitCompletion(openJob)
+            }
+
+            assertTrue("the open job did not finish after teardown", openJob?.isCompleted == true)
+            // The job that survived onDestroy() must not build another transport, and it must
+            // not leave an exception behind for the next runTest.
+            assertEquals(1, opened.get())
+            assertEquals(emptyList<Throwable>(), uncaught.toList())
+        } finally {
+            release.countDown()
+            Thread.setDefaultUncaughtExceptionHandler(previousHandler)
+        }
+    }
+
+    private fun awaitCompletion(job: Job?, timeoutMs: Long = 10_000) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (job?.isCompleted != true && System.currentTimeMillis() < end) Thread.sleep(10)
     }
 
     private companion object {

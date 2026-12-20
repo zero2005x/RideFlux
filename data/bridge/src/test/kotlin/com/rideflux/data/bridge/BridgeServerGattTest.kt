@@ -97,6 +97,26 @@ class BridgeServerGattTest {
     }
 
     @Test
+    fun openAfterStopIsRefusedWithoutTouchingTheBluetoothStack() {
+        val fixture = Fixture()
+        val server = BridgeServer(fixture.context)
+        // The service may still be inside its in-flight publisher open() when shutdown claims and
+        // stops the transport. stop() is terminal: a stopped server must not register a second
+        // GATT server or start advertising for a service that is already gone.
+        server.stop()
+
+        assertFalse(server.open())
+
+        verify(exactly = 0) { fixture.manager.openGattServer(any(), any()) }
+        verify(exactly = 0) {
+            fixture.advertiser.startAdvertising(
+                any<AdvertiseSettings>(), any<AdvertiseData>(), any<AdvertiseCallback>(),
+            )
+        }
+        assertTrue(fixture.events.isEmpty())
+    }
+
+    @Test
     fun failedServiceRegistrationClosesGattWithoutAdvertising() {
         val fixture = Fixture(serviceStatus = BluetoothGatt.GATT_FAILURE)
         val server = BridgeServer(fixture.context)
