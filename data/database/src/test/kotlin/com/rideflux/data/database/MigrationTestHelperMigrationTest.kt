@@ -7,6 +7,7 @@ package com.rideflux.data.database
 import androidx.room.migration.AutoMigrationSpec
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -51,7 +52,7 @@ class MigrationTestHelperMigrationTest {
         InstrumentationRegistry.getInstrumentation(),
         RideFluxDatabase::class.java,
         emptyList<AutoMigrationSpec>(),
-        FrameworkSQLiteOpenHelperFactory(),
+        windowsSafeOpenHelperFactory(),
     )
 
     @Test
@@ -171,6 +172,25 @@ class MigrationTestHelperMigrationTest {
             val nameIndex = cursor.getColumnIndexOrThrow("name")
             buildSet {
                 while (cursor.moveToNext()) add(cursor.getString(nameIndex))
+            }
+        }
+
+    /**
+     * AndroidX's `SupportSQLiteDriver.open(fileName)` compares `openHelper.databaseName`
+     * with `fileName` either by full equality or via `substringAfterLast('/')`.
+     * On Windows Robolectric, `Context.getDatabasePath(name).path` uses `\` separators,
+     * so the `'/'` basename fallback fails unless `databaseName` resolves to the same
+     * canonical `getDatabasePath` string while the underlying framework helper still
+     * receives the bare file name.
+     */
+    private fun windowsSafeOpenHelperFactory(): SupportSQLiteOpenHelper.Factory =
+        SupportSQLiteOpenHelper.Factory { configuration ->
+            val delegate = FrameworkSQLiteOpenHelperFactory().create(configuration)
+            object : SupportSQLiteOpenHelper by delegate {
+                override val databaseName: String?
+                    get() = delegate.databaseName?.let { name ->
+                        configuration.context.getDatabasePath(name).path
+                    }
             }
         }
 
