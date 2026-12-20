@@ -466,4 +466,13 @@
     <string name="scanner_vehicle_calibration_note" translatable="false">Display offset only; this does not write wheel calibration.</string>
     <string name="scanner_vehicle_delete">Remove vehicle</string>
     <string name="action_save">Save</string>
+    <string name="trip_vehicle_category_wheel">Wheel</string>
+    <string name="trip_vehicle_category_scooter">Scooter</string>
+    <string name="trip_end_reason_user">Ended: rider stopped</string>
+    <string name="trip_end_reason_switch">Ended: vehicle switched</string>
+    <string name="trip_end_reason_disconnect">Ended: connection lost</string>
+    <string name="trip_end_reason_idle">Ended: idle</string>
+    <string name="trip_end_reason_stale">Ended: telemetry stopped</string>
+    <string name="trip_end_reason_recovered">Ended: recovered after interruption</string>
+    <string name="trip_card_meta">%1$s · %2$s</string>
 </resources>

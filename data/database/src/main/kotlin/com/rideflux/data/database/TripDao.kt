@@ -9,6 +9,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import com.rideflux.domain.ride.TripEndReason
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -55,15 +56,25 @@ interface TripDao {
     @Query("DELETE FROM trips")
     suspend fun clearAll()
 
+    /**
+     * Closes trips that were left open by a process that never finished them.
+     *
+     * Such a row is the one trip end the recorder cannot observe, so the end
+     * reason is recorded here as `RECOVERED`: the recording was interrupted and
+     * this statement — not the recorder — ended the trip. Rows that already have
+     * an `endedAtMillis` keep whatever the recorder wrote, including a NULL
+     * reason from schema version 1.
+     */
     @Query(
         """
         UPDATE trips
         SET endedAtMillis = COALESCE(
             (SELECT MAX(timestampMillis) FROM trip_samples WHERE tripId = trips.id),
             startedAtMillis
-        )
+        ),
+            endReason = :recoveredReason
         WHERE endedAtMillis IS NULL
         """,
     )
-    suspend fun recoverIncompleteTrips()
+    suspend fun recoverIncompleteTrips(recoveredReason: String = TripEndReason.RECOVERED.name)
 }

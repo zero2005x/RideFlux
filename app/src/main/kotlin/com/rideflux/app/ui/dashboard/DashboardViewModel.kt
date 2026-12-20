@@ -565,7 +565,7 @@ class DashboardViewModel @Inject constructor(
                     (t.speedKmh?.let { kotlin.math.abs(it) } ?: 0f) > RIDE_START_THRESHOLD_KMH &&
                     !RecordingService.state.value.isRecording
                 ) {
-                    RecordingService.start(appContext, address, expectedFamily)
+                    RecordingService.start(appContext, address, expectedFamily, deviceCategory)
                 }
             }.launchIn(viewModelScope)
         }

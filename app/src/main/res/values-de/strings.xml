@@ -412,4 +412,13 @@
     <string name="command_failed_invalid">Befehl abgelehnt: %1$s</string>
     <string name="command_failed_transport">Befehl hat das Rad nicht erreicht.</string>
     <string name="command_failed_not_connected">Nicht verbunden.</string>
+    <string name="trip_vehicle_category_wheel">Wheel</string>
+    <string name="trip_vehicle_category_scooter">Scooter</string>
+    <string name="trip_end_reason_user">Beendet: vom Fahrer gestoppt</string>
+    <string name="trip_end_reason_switch">Beendet: Fahrzeug gewechselt</string>
+    <string name="trip_end_reason_disconnect">Beendet: Verbindung verloren</string>
+    <string name="trip_end_reason_idle">Beendet: Leerlauf</string>
+    <string name="trip_end_reason_stale">Beendet: Telemetrie gestoppt</string>
+    <string name="trip_end_reason_recovered">Beendet: nach Unterbrechung wiederhergestellt</string>
+    <string name="trip_card_meta">%1$s · %2$s</string>
 </resources>

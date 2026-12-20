@@ -410,4 +410,13 @@
     <string name="command_failed_invalid">Lệnh bị từ chối: %1$s</string>
     <string name="command_failed_transport">Lệnh không đến được bánh xe.</string>
     <string name="command_failed_not_connected">Chưa kết nối</string>
+    <string name="trip_vehicle_category_wheel">Xe một bánh</string>
+    <string name="trip_vehicle_category_scooter">Xe scooter</string>
+    <string name="trip_end_reason_user">Đã kết thúc: người lái dừng</string>
+    <string name="trip_end_reason_switch">Đã kết thúc: đổi xe</string>
+    <string name="trip_end_reason_disconnect">Đã kết thúc: mất kết nối</string>
+    <string name="trip_end_reason_idle">Đã kết thúc: không hoạt động</string>
+    <string name="trip_end_reason_stale">Đã kết thúc: telemetry dừng</string>
+    <string name="trip_end_reason_recovered">Đã kết thúc: phục hồi sau gián đoạn</string>
+    <string name="trip_card_meta">%1$s · %2$s</string>
 </resources>

@@ -412,4 +412,13 @@
     <string name="command_failed_invalid">Opdracht geweigerd: %1$s</string>
     <string name="command_failed_transport">Opdracht heeft het wiel niet bereikt.</string>
     <string name="command_failed_not_connected">Niet verbonden.</string>
+    <string name="trip_vehicle_category_wheel">Wheel</string>
+    <string name="trip_vehicle_category_scooter">Step</string>
+    <string name="trip_end_reason_user">Beëindigd: gestopt door rijder</string>
+    <string name="trip_end_reason_switch">Beëindigd: voertuig gewisseld</string>
+    <string name="trip_end_reason_disconnect">Beëindigd: verbinding verbroken</string>
+    <string name="trip_end_reason_idle">Beëindigd: inactief</string>
+    <string name="trip_end_reason_stale">Beëindigd: telemetrie gestopt</string>
+    <string name="trip_end_reason_recovered">Beëindigd: hersteld na onderbreking</string>
+    <string name="trip_card_meta">%1$s · %2$s</string>
 </resources>

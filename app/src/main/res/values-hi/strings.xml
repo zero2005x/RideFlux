@@ -412,4 +412,13 @@
     <string name="command_failed_invalid">कमांड अस्वीकृत: %1$s</string>
     <string name="command_failed_transport">कमांड व्हील तक नहीं पहुँचा।</string>
     <string name="command_failed_not_connected">कनेक्ट नहीं है</string>
+    <string name="trip_vehicle_category_wheel">व्हील</string>
+    <string name="trip_vehicle_category_scooter">स्कूटर</string>
+    <string name="trip_end_reason_user">समाप्त: सवार ने रोका</string>
+    <string name="trip_end_reason_switch">समाप्त: वाहन बदला</string>
+    <string name="trip_end_reason_disconnect">समाप्त: कनेक्शन टूटा</string>
+    <string name="trip_end_reason_idle">समाप्त: निष्क्रिय</string>
+    <string name="trip_end_reason_stale">समाप्त: टेलीमेट्री रुकी</string>
+    <string name="trip_end_reason_recovered">समाप्त: रुकावट के बाद बहाल</string>
+    <string name="trip_card_meta">%1$s · %2$s</string>
 </resources>

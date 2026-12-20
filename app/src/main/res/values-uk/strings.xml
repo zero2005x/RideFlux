@@ -416,4 +416,13 @@
     <string name="command_failed_invalid">Команду відхилено: %1$s</string>
     <string name="command_failed_transport">Команда не дійшла до колеса.</string>
     <string name="command_failed_not_connected">Немає підключення.</string>
+    <string name="trip_vehicle_category_wheel">Моноколесо</string>
+    <string name="trip_vehicle_category_scooter">Самокат</string>
+    <string name="trip_end_reason_user">Завершено: зупинив райдер</string>
+    <string name="trip_end_reason_switch">Завершено: зміна транспорту</string>
+    <string name="trip_end_reason_disconnect">Завершено: зв\'язок втрачено</string>
+    <string name="trip_end_reason_idle">Завершено: простій</string>
+    <string name="trip_end_reason_stale">Завершено: телеметрія зупинена</string>
+    <string name="trip_end_reason_recovered">Завершено: відновлено після перерви</string>
+    <string name="trip_card_meta">%1$s · %2$s</string>
 </resources>

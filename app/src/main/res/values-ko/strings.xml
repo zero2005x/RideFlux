@@ -410,4 +410,13 @@
     <string name="command_failed_invalid">명령이 거부되었습니다: %1$s</string>
     <string name="command_failed_transport">명령이 휠에 도달하지 못했습니다.</string>
     <string name="command_failed_not_connected">연결되지 않음</string>
+    <string name="trip_vehicle_category_wheel">휠</string>
+    <string name="trip_vehicle_category_scooter">스쿠터</string>
+    <string name="trip_end_reason_user">종료: 라이더가 중지</string>
+    <string name="trip_end_reason_switch">종료: 차량 전환</string>
+    <string name="trip_end_reason_disconnect">종료: 연결 끊김</string>
+    <string name="trip_end_reason_idle">종료: 유휴</string>
+    <string name="trip_end_reason_stale">종료: 텔레메트리 중단</string>
+    <string name="trip_end_reason_recovered">종료: 중단 후 복구</string>
+    <string name="trip_card_meta">%1$s · %2$s</string>
 </resources>

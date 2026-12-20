@@ -412,4 +412,13 @@
     <string name="command_failed_invalid">Perintah ditolak: %1$s</string>
     <string name="command_failed_transport">Perintah tidak sampai ke roda.</string>
     <string name="command_failed_not_connected">Tidak terhubung</string>
+    <string name="trip_vehicle_category_wheel">Roda</string>
+    <string name="trip_vehicle_category_scooter">Skuter</string>
+    <string name="trip_end_reason_user">Berakhir: dihentikan pengendara</string>
+    <string name="trip_end_reason_switch">Berakhir: kendaraan diganti</string>
+    <string name="trip_end_reason_disconnect">Berakhir: koneksi terputus</string>
+    <string name="trip_end_reason_idle">Berakhir: menganggur</string>
+    <string name="trip_end_reason_stale">Berakhir: telemetri berhenti</string>
+    <string name="trip_end_reason_recovered">Berakhir: pulih setelah gangguan</string>
+    <string name="trip_card_meta">%1$s · %2$s</string>
 </resources>

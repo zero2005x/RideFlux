@@ -4,6 +4,7 @@
  */
 package com.rideflux.data.database
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -24,6 +25,20 @@ data class TripEntity(
     val endBatteryPercent: Float?,
     val maxPwmPercent: Float?,
     val maxMosTemperatureC: Float?,
+    /**
+     * Persisted [com.rideflux.domain.ride.TripVehicleCategory] name.
+     *
+     * Stored as text, not a Room enum converter: the schema stays readable in
+     * `schemas/…/2.json`, and a value this build does not know degrades to
+     * `UNKNOWN` on read instead of failing the query.
+     *
+     * The SQL default is what makes `ALTER TABLE … ADD COLUMN NOT NULL`
+     * possible in `MIGRATION_1_2`; every row written by this build states the
+     * value explicitly.
+     */
+    @ColumnInfo(defaultValue = "'UNKNOWN'") val vehicleCategory: String = "UNKNOWN",
+    /** Persisted [com.rideflux.domain.ride.TripEndReason] name, or `null` when not attributable. */
+    val endReason: String? = null,
 )
 
 @Entity(

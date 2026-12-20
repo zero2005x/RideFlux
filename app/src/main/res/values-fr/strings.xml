@@ -414,4 +414,13 @@
     <string name="command_failed_invalid">Commande refusée : %1$s</string>
     <string name="command_failed_transport">La commande n a pas atteint la roue.</string>
     <string name="command_failed_not_connected">Non connecté.</string>
+    <string name="trip_vehicle_category_wheel">Roue</string>
+    <string name="trip_vehicle_category_scooter">Trottinette</string>
+    <string name="trip_end_reason_user">Terminé : arrêté par le pilote</string>
+    <string name="trip_end_reason_switch">Terminé : véhicule changé</string>
+    <string name="trip_end_reason_disconnect">Terminé : connexion perdue</string>
+    <string name="trip_end_reason_idle">Terminé : inactif</string>
+    <string name="trip_end_reason_stale">Terminé : télémétrie arrêtée</string>
+    <string name="trip_end_reason_recovered">Terminé : reprise après interruption</string>
+    <string name="trip_card_meta">%1$s · %2$s</string>
 </resources>
