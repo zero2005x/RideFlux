@@ -151,9 +151,11 @@ class BegodeWheelCodec(
         if (active != BegodeProtocolProfile.A2_CAPTURED) {
             // Packet 0x07 is not evidence for any other layout. Still publish the
             // standing withdrawals so a just-cleared profile cannot keep A2 fields.
+            // It carries no speed word, so the snapshot keeps the live frame's
+            // freshness stamp: see [publish].
             publish(
                 s,
-                s.last.copy(timestampMillis = now),
+                s.last,
                 standingWithdrawals(active, s),
                 events,
                 freshSpeed = false,
@@ -170,8 +172,9 @@ class BegodeWheelCodec(
         if (motor == null) invalidated += TelemetryField.MOTOR_TEMPERATURE
         publish(
             s,
+            // No `timestampMillis = now`: packet 0x07 re-sends the last speed, so
+            // the freshness stamp stays at the 0x00 sample that produced it.
             s.last.copy(
-                timestampMillis = now,
                 pwmPercent = pwm ?: s.last.pwmPercent,
                 motorTemperatureC = motor ?: s.last.motorTemperatureC,
             ),
@@ -219,7 +222,15 @@ class BegodeWheelCodec(
         return active
     }
 
-    /** [freshSpeed]: only packet 0x00 carries speed; every other packet re-sends the last one. */
+    /**
+     * [freshSpeed]: only packet 0x00 carries speed; every other packet re-sends the last one.
+     *
+     * The snapshot's [WheelTelemetry.timestampMillis] is the only freshness evidence the
+     * bridge, the HUD and the trip recorder have, so it may only move when the frame that
+     * produced this event carried a new speed. A 0x04/0x07 snapshot therefore keeps the
+     * timestamp of the 0x00 sample whose speed it is still reporting; otherwise a stopped
+     * live stream would keep looking fresh for as long as any other packet arrives.
+     */
     private fun publish(
         s: BegodeState,
         snapshot: WheelTelemetry,
@@ -248,8 +259,9 @@ class BegodeWheelCodec(
         val faults = buildFaults(frame)
         publish(
             s,
+            // Packet 0x04 has no speed word: keep the freshness stamp of the last
+            // 0x00 sample rather than re-dating the speed it carries along.
             s.last.copy(
-                timestampMillis = now,
                 totalDistanceMetres = frame.totalDistanceMeters,
                 faults = faults,
             ),
