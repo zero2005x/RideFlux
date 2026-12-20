@@ -88,6 +88,18 @@ class WheelConnectionImpl(
      * GATT table, rather than the pre-connect guess, decide the family.
      */
     private val codecForResolution: ((WheelResolution) -> WheelCodec)? = null,
+    /**
+     * Receives one line of receive-path evidence when a session identifies and
+     * when its handshake watchdog fires. `:app` wires this to the on-device
+     * diagnostic ring log, which the rider exports from Settings — so a "no
+     * data" report can say whether the wheel sent anything at all, how many
+     * frames were rejected and why, and what the codec last identified.
+     *
+     * Null (the default) keeps this class free of any log dependency. The line
+     * is produced by [com.rideflux.domain.codec.WheelRxDiagnostics.toLogLine]
+     * and therefore never contains an address, token or key.
+     */
+    private val onRxDiagnostics: ((String) -> Unit)? = null,
 ) : WheelConnection {
 
     /**
@@ -396,6 +408,10 @@ class WheelConnectionImpl(
                 // telemetry without completing identification keeps its
                 // connection.
                 if (closed || sawWheelData) return@launch
+                // Record the counters before the failure is published: this is the
+                // "the wheel never produced a usable frame" report, and it must say
+                // whether bytes arrived at all and why they were rejected.
+                emitRxDiagnostics("handshake-timeout")
                 val timedOut = publishFailure(
                     ConnectionState.Failed(ConnectionState.Failed.Reason.HANDSHAKE_TIMEOUT),
                     epoch = epoch,
@@ -556,6 +572,8 @@ class WheelConnectionImpl(
                     )
                     _state.value = ConnectionState.Ready
                     handshakeTimeoutJob?.cancel()
+                    // First moment the counters describe a real identification.
+                    emitRxDiagnostics("identified")
                 }
                 is DecodeEvent.Malformed -> motionInterlock.reset()
                 is DecodeEvent.RawBmsFrame -> {
@@ -564,6 +582,28 @@ class WheelConnectionImpl(
                 }
             }
         }
+    }
+
+    /**
+     * Hand the live codec's receive-path counters to the diagnostic sink.
+     *
+     * Called at the two moments that make a "no data" report answerable: when a
+     * session identifies (the wheel works), and when its handshake watchdog gives
+     * up (the wheel connected but nothing usable arrived). A codec that keeps no
+     * counters returns `null` and nothing is written.
+     *
+     * The sink is best-effort: a diagnostic aid must never be able to break the
+     * session it is diagnosing, so every failure here is swallowed.
+     */
+    private suspend fun emitRxDiagnostics(stage: String) {
+        val sink = onRxDiagnostics ?: return
+        val bound = binding ?: return
+        val counters = try {
+            codecMutex.withLock { bound.codec.diagnostics(bound.codecState) }
+        } catch (_: Throwable) {
+            return
+        } ?: return
+        runCatching { sink("$stage ${counters.toLogLine()}") }
     }
 
     private suspend fun runKeepAliveLoop(periodMillis: Long, bound: SessionBinding) {

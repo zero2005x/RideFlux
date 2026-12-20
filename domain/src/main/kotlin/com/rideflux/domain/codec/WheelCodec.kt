@@ -162,6 +162,22 @@ interface WheelCodec {
         }
 
     /**
+     * Receive-path counters and the last identification result for this
+     * session, or `null` when the codec does not keep them.
+     *
+     * This is the evidence a rider exports when a wheel connects but no tab
+     * shows data: how many notifications arrived, how many became frames, how
+     * many were rejected and for which reason. It is not telemetry and must
+     * never carry a pairing token, key or full Bluetooth address — see
+     * [WheelRxDiagnostics].
+     *
+     * Default is `null` so a codec that has not adopted the counters does not
+     * have to invent them, and so the connection layer can treat "no counters"
+     * as "nothing to report" rather than as zero traffic.
+     */
+    fun diagnostics(state: State): WheelRxDiagnostics? = null
+
+    /**
      * Serialise [command] into one or more write frames. Returns an
      * empty list iff the command is unsupported by this family —
      * callers translate that into

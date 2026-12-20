@@ -11,6 +11,7 @@ import com.rideflux.data.ble.BleWheelCodecFactory
 import com.rideflux.data.ble.WheelCodecFactoryImpl
 import com.rideflux.data.ble.WheelRepositoryImpl
 import com.rideflux.data.ble.ScooterRepositoryImpl
+import com.rideflux.data.bridge.DiagnosticLogs
 import com.rideflux.protocol.repository.PlevRepositoryImpl
 import com.rideflux.domain.bond.BondStore
 import com.rideflux.domain.garage.VehicleProfileStore
@@ -125,6 +126,11 @@ object BleModule {
             savedFamilyHints = { address ->
                 vehicleProfiles.familyHints.value[normalizeVehicleAddress(address)]
             },
+            // A wheel that connects but shows nothing is only diagnosable after
+            // the fact if the receive counters are already on disk. This lands in
+            // the ring log the rider exports from Settings; the line is built by
+            // WheelRxDiagnostics.toLogLine and carries no address, token or key.
+            onRxDiagnostics = { line -> DiagnosticLogs.record("wheel-rx", line) },
         )
 
     @Provides
