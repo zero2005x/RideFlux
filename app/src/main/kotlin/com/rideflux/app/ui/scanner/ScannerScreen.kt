@@ -27,8 +27,10 @@ import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -165,6 +167,7 @@ fun ScannerRoute(
         onSavedVehicleSelected = { profile ->
             onDeviceSelected(profile.address, profile.family, profile.category)
         },
+        onTogglePinSavedVehicle = viewModel::toggleVehiclePinned,
         onRemoveSavedVehicle = viewModel::removeVehicle,
         onRenameSavedVehicle = viewModel::renameVehicle,
         onSetSavedVehicleFamily = viewModel::setVehicleFamily,
@@ -200,6 +203,7 @@ fun ScannerScreen(
     onDeviceSelected: (ScannerSelection) -> Unit,
     onScooterSelected: (ScooterDevice) -> Unit = {},
     onSavedVehicleSelected: (VehicleProfile) -> Unit = {},
+    onTogglePinSavedVehicle: (VehicleProfile) -> Unit = {},
     onRemoveSavedVehicle: (String) -> Unit = {},
     onRenameSavedVehicle: (String, String) -> Unit = { _, _ -> },
     onSetSavedVehicleFamily: (String, WheelFamily?) -> Unit = { _, _ -> },
@@ -301,7 +305,9 @@ fun ScannerScreen(
             )
             SavedVehiclesCard(
                 profiles = uiState.savedVehicles,
+                allPinnedRefusalLimit = uiState.allPinnedRefusalLimit,
                 onSelect = onSavedVehicleSelected,
+                onTogglePin = onTogglePinSavedVehicle,
                 onRemove = { onRemoveSavedVehicle(it.address) },
                 onRename = onRenameSavedVehicle,
                 onSetFamily = onSetSavedVehicleFamily,
@@ -530,6 +536,8 @@ private fun SavedVehiclesCard(
     onSave: ((String, String, WheelFamily?, AlertThresholds?, VehicleCalibration) -> Unit)?,
     onReset: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
+    allPinnedRefusalLimit: Int? = null,
+    onTogglePin: (VehicleProfile) -> Unit = {},
 ) {
     var editing by remember { mutableStateOf<VehicleProfile?>(null) }
 
@@ -716,6 +724,17 @@ private fun SavedVehiclesCard(
                 stringResource(R.string.scanner_saved_vehicles),
                 style = MaterialTheme.typography.titleSmall,
             )
+            if (allPinnedRefusalLimit != null) {
+                Text(
+                    text = stringResource(
+                        R.string.scanner_saved_vehicles_full_pinned,
+                        allPinnedRefusalLimit,
+                    ),
+                    modifier = Modifier.testTag("saved_vehicles_full_pinned_notice"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             if (profiles.isEmpty()) {
                 Text(
                     stringResource(R.string.scanner_saved_vehicles_empty),
@@ -731,8 +750,31 @@ private fun SavedVehiclesCard(
                             ),
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
-                                TextButton(onClick = { onSelect(profile) }) {
-                                    Text(profile.displayName)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = { onSelect(profile) }) {
+                                        Text(profile.displayName)
+                                    }
+                                    IconButton(onClick = { onTogglePin(profile) }) {
+                                        Icon(
+                                            imageVector = if (profile.pinned) {
+                                                Icons.Filled.PushPin
+                                            } else {
+                                                Icons.Outlined.PushPin
+                                            },
+                                            contentDescription = stringResource(
+                                                if (profile.pinned) {
+                                                    R.string.scanner_vehicle_unpin
+                                                } else {
+                                                    R.string.scanner_vehicle_pin
+                                                },
+                                            ),
+                                            tint = if (profile.pinned) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = listOfNotNull(
@@ -742,6 +784,16 @@ private fun SavedVehiclesCard(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                if (profile.needsRePairing) {
+                                    Text(
+                                        text = stringResource(R.string.scanner_vehicle_needs_repairing),
+                                        modifier = Modifier.testTag(
+                                            "saved_vehicle_needs_repairing_${profile.address}",
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
                                 Row {
                                     IconButton(onClick = { editing = profile }) {
                                         Icon(

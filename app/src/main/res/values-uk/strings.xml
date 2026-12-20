@@ -416,4 +416,8 @@
     <string name="command_failed_invalid">Команду відхилено: %1$s</string>
     <string name="command_failed_transport">Команда не дійшла до колеса.</string>
     <string name="command_failed_not_connected">Немає підключення.</string>
+    <string name="scanner_vehicle_pin">Закріпити транспорт</string>
+    <string name="scanner_vehicle_unpin">Відкріпити транспорт</string>
+    <string name="scanner_vehicle_needs_repairing">Потрібне повторне сполучення</string>
+    <string name="scanner_saved_vehicles_full_pinned">Усі %1$d збережених місць закріплено. Спочатку відкріпіть або видаліть пристрій.</string>
 </resources>

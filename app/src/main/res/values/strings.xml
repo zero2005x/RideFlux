@@ -466,4 +466,8 @@
     <string name="scanner_vehicle_calibration_note" translatable="false">Display offset only; this does not write wheel calibration.</string>
     <string name="scanner_vehicle_delete">Remove vehicle</string>
     <string name="action_save">Save</string>
+    <string name="scanner_vehicle_pin">Pin vehicle</string>
+    <string name="scanner_vehicle_unpin">Unpin vehicle</string>
+    <string name="scanner_vehicle_needs_repairing">Needs re-pairing</string>
+    <string name="scanner_saved_vehicles_full_pinned">All %1$d saved slots are pinned. Unpin or remove a vehicle first.</string>
 </resources>

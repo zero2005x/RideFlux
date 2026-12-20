@@ -412,4 +412,8 @@
     <string name="command_failed_invalid">Befehl abgelehnt: %1$s</string>
     <string name="command_failed_transport">Befehl hat das Rad nicht erreicht.</string>
     <string name="command_failed_not_connected">Nicht verbunden.</string>
+    <string name="scanner_vehicle_pin">Fahrzeug anheften</string>
+    <string name="scanner_vehicle_unpin">Fahrzeug lösen</string>
+    <string name="scanner_vehicle_needs_repairing">Erneute Kopplung erforderlich</string>
+    <string name="scanner_saved_vehicles_full_pinned">Alle %1$d Speicherplätze sind angeheftet. Löse oder entferne zuerst ein Fahrzeug.</string>
 </resources>

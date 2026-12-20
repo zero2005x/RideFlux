@@ -410,4 +410,8 @@
     <string name="command_failed_invalid">命令遭拒絕：%1$s</string>
     <string name="command_failed_transport">命令未送達車輛。</string>
     <string name="command_failed_not_connected">未連線</string>
+    <string name="scanner_vehicle_pin">釘選車輛</string>
+    <string name="scanner_vehicle_unpin">取消釘選車輛</string>
+    <string name="scanner_vehicle_needs_repairing">需要重新配對</string>
+    <string name="scanner_saved_vehicles_full_pinned">全部 %1$d 個儲存位置皆已釘選，請先取消釘選或移除一輛車。</string>
 </resources>

@@ -15,6 +15,8 @@ import com.rideflux.domain.command.supports
 import com.rideflux.app.recording.RecordingService
 import com.rideflux.domain.alert.ThresholdAlert
 import com.rideflux.domain.alert.ThresholdMonitor
+import com.rideflux.domain.bond.BondStore
+import com.rideflux.domain.bond.hasCredentialFor
 import com.rideflux.domain.command.WheelCommand
 import com.rideflux.domain.connection.ConnectionState
 import com.rideflux.domain.connection.WheelConnection
@@ -265,6 +267,7 @@ class DashboardViewModel @Inject constructor(
     private val plevRepository: PlevRepository = com.rideflux.protocol.repository.PlevRepositoryImpl(wheelRepository),
     private val begodeProfiles: BegodeProfileStore = BegodeProfileStore.empty(),
     private val vehicleProfiles: VehicleProfileStore = VehicleProfileStore.empty(),
+    private val bondStore: BondStore = BondStore.empty(),
 ) : ViewModel() {
 
     /** MAC of the target device (e.g. `"AA:BB:CC:DD:EE:FF"`). Exposed so nav callers can re-route to the HUD. */
@@ -506,6 +509,16 @@ class DashboardViewModel @Inject constructor(
                     } else if (conn.connection.handshakeState.value != ScooterHandshakeState.WAITING_FOR_USER_CONFIRMATION) {
                         countdownJob?.cancel()
                         handshakeCountdown.value = null
+                    }
+                }.launchIn(viewModelScope)
+                conn.connection.state.onEach { state ->
+                    if (state == ConnectionState.Ready) {
+                        val bonded = bondStore.hasCredentialFor(profileAddress)
+                        vehicleProfiles.recordConnected(
+                            address = profileAddress,
+                            connectedAtMillis = System.currentTimeMillis(),
+                            bondMac = profileAddress.takeIf { bonded },
+                        )
                     }
                 }.launchIn(viewModelScope)
                 return@launch
@@ -854,6 +867,11 @@ class DashboardViewModel @Inject constructor(
             firmwareVersion = firmware,
             family = identity.family,
             evidence = evidence,
+            serialNumber = identity.serialNumber,
+            category = deviceCategory,
+            batteryPacks = batteryPacks,
+            bondStore = bondStore,
+            connectedAtMillis = System.currentTimeMillis(),
         )
     }
 

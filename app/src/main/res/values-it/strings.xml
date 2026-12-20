@@ -414,4 +414,8 @@
     <string name="command_failed_invalid">Comando rifiutato: %1$s</string>
     <string name="command_failed_transport">Il comando non ha raggiunto la ruota.</string>
     <string name="command_failed_not_connected">Non connesso.</string>
+    <string name="scanner_vehicle_pin">Fissa veicolo</string>
+    <string name="scanner_vehicle_unpin">Sblocca veicolo fissato</string>
+    <string name="scanner_vehicle_needs_repairing">Nuovo abbinamento richiesto</string>
+    <string name="scanner_saved_vehicles_full_pinned">Tutti i %1$d posti salvati sono fissati. Sblocca o rimuovi prima un veicolo.</string>
 </resources>

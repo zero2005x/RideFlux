@@ -133,4 +133,35 @@ class SavedVehicleComposeTest {
         assertEquals(PlevCategory.SCOOTER, selected?.category)
         assertEquals(null, selected?.family)
     }
+
+    @Test
+    fun `saved vehicle card renders pin toggle needs repairing badge and all-pinned refusal`() {
+        var toggled: com.rideflux.domain.garage.VehicleProfile? = null
+        val profile = vehicleProfile(
+            address = "AA:BB:CC:DD:EE:42",
+            category = PlevCategory.WHEEL,
+            family = WheelFamily.I2,
+            displayName = "Rotated V12",
+            bondMac = "AA:BB:CC:DD:EE:41",
+            pinned = false,
+        )
+        compose.setContent {
+            ScannerScreen(
+                uiState = ScannerUiState(
+                    savedVehicles = listOf(profile),
+                    allPinnedRefusalLimit = 32,
+                ),
+                onStartScan = {},
+                onStopScan = {},
+                onDeviceSelected = {},
+                onTogglePinSavedVehicle = { toggled = it },
+            )
+        }
+
+        compose.onNodeWithTag("saved_vehicle_needs_repairing_AA:BB:CC:DD:EE:42").assertExists()
+        compose.onNodeWithText("Needs re-pairing").assertExists()
+        compose.onNodeWithTag("saved_vehicles_full_pinned_notice").assertExists()
+        compose.onNodeWithContentDescription("Pin vehicle").performClick()
+        assertEquals(profile, toggled)
+    }
 }

@@ -410,4 +410,8 @@
     <string name="command_failed_invalid">コマンドが拒否されました: %1$s</string>
     <string name="command_failed_transport">コマンドがホイールに届きませんでした。</string>
     <string name="command_failed_not_connected">未接続</string>
+    <string name="scanner_vehicle_pin">車両をピン留め</string>
+    <string name="scanner_vehicle_unpin">ピン留めを解除</string>
+    <string name="scanner_vehicle_needs_repairing">再ペアリングが必要</string>
+    <string name="scanner_saved_vehicles_full_pinned">保存枠 %1$d 件すべてがピン留めされています。先にピン留めを解除するか車両を削除してください。</string>
 </resources>

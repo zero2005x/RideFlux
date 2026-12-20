@@ -37,6 +37,21 @@ interface WheelBatteryPackStore {
      */
     suspend fun setSeriesCells(address: String, cells: Int?)
 
+    /**
+     * Move a configured series-cell count from [fromAddress] to [toAddress]
+     * when a physical wheel rotates its Bluetooth address and is merged by
+     * strong fingerprint. Does nothing when the addresses normalize equal or
+     * [fromAddress] had no configured pack size.
+     */
+    suspend fun moveSeriesCells(fromAddress: String, toAddress: String) {
+        val fromKey = key(fromAddress)
+        val toKey = key(toAddress)
+        if (fromKey.isEmpty() || toKey.isEmpty() || fromKey == toKey) return
+        val existing = seriesCells.value[fromKey] ?: return
+        setSeriesCells(toKey, existing)
+        setSeriesCells(fromKey, null)
+    }
+
     companion object {
         /** Pack sizes the app offers: 67.2 V, 84 V and 100.8 V fully charged. */
         val SUPPORTED_SERIES_CELLS: List<Int> = listOf(16, 20, 24)

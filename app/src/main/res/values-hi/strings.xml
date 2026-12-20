@@ -412,4 +412,8 @@
     <string name="command_failed_invalid">कमांड अस्वीकृत: %1$s</string>
     <string name="command_failed_transport">कमांड व्हील तक नहीं पहुँचा।</string>
     <string name="command_failed_not_connected">कनेक्ट नहीं है</string>
+    <string name="scanner_vehicle_pin">वाहन पिन करें</string>
+    <string name="scanner_vehicle_unpin">वाहन अनपिन करें</string>
+    <string name="scanner_vehicle_needs_repairing">पुनः पेयरिंग आवश्यक</string>
+    <string name="scanner_saved_vehicles_full_pinned">सभी %1$d सहेजे गए स्लॉट पिन किए गए हैं। पहले किसी वाहन को अनपिन करें या हटाएँ।</string>
 </resources>

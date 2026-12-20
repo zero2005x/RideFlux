@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rideflux.domain.device.PlevCategory
 import com.rideflux.domain.device.ScooterDevice
+import com.rideflux.domain.garage.SaveVehicleOutcome
 import com.rideflux.domain.garage.VehicleCalibration
 import com.rideflux.domain.garage.VehicleProfile
 import com.rideflux.domain.garage.VehicleProfileStore
@@ -51,6 +52,7 @@ data class ScannerUiState(
     val scooters: List<ScooterDevice> = emptyList(),
     val savedVehicles: List<VehicleProfile> = emptyList(),
     val errorMessage: String? = null,
+    val allPinnedRefusalLimit: Int? = null,
 )
 
 /**
@@ -207,17 +209,20 @@ class ScannerViewModel @Inject constructor(
                 )
             }
             if (updated == null) {
-                vehicleProfiles.upsert(
+                val outcome = vehicleProfiles.save(
                     vehicleProfile(
                         address = address,
                         category = PlevCategory.WHEEL,
                         family = selectedFamily,
-                        displayName = selection.device.displayName ?: address,
+                        displayName = selection.device.displayName.orEmpty(),
                         // Advertisement text is not verified model identity.
                         modelName = null,
                         transportHint = null,
                     ),
                 )
+                applySaveOutcome(outcome)
+            } else {
+                clearPinnedRefusal()
             }
         }
     }
@@ -236,7 +241,7 @@ class ScannerViewModel @Inject constructor(
                 )
             }
             if (updated == null) {
-                vehicleProfiles.upsert(
+                val outcome = vehicleProfiles.save(
                     vehicleProfile(
                         address = scooter.address,
                         category = PlevCategory.SCOOTER,
@@ -246,6 +251,9 @@ class ScannerViewModel @Inject constructor(
                         transportHint = hint,
                     ),
                 )
+                applySaveOutcome(outcome)
+            } else {
+                clearPinnedRefusal()
             }
         }
     }
@@ -345,9 +353,43 @@ class ScannerViewModel @Inject constructor(
         }
     }
 
+    /** Toggle whether a saved vehicle is pinned against 32-slot eviction. */
+    fun toggleVehiclePinned(profile: VehicleProfile) {
+        setVehiclePinned(profile.address, !profile.pinned)
+    }
+
+    fun setVehiclePinned(address: String, pinned: Boolean) {
+        if (!pinned) clearPinnedRefusal()
+        val norm = normalizeVehicleAddress(address)
+        pendingEdits[norm]?.let { pendingEdits[norm] = it.copy(pinned = pinned) }
+        viewModelScope.launch {
+            vehicleProfiles.setPinned(address, pinned)
+        }
+    }
+
     /** Remove one saved vehicle; other profiles and scan results are untouched. */
     fun removeVehicle(address: String) {
+        clearPinnedRefusal()
         viewModelScope.launch { vehicleProfiles.remove(address) }
+    }
+
+    private fun applySaveOutcome(outcome: SaveVehicleOutcome) {
+        _uiState.value = when (outcome) {
+            is SaveVehicleOutcome.Saved ->
+                if (_uiState.value.allPinnedRefusalLimit != null) {
+                    _uiState.value.copy(allPinnedRefusalLimit = null)
+                } else {
+                    _uiState.value
+                }
+            is SaveVehicleOutcome.RefusedAllPinned ->
+                _uiState.value.copy(allPinnedRefusalLimit = outcome.limit)
+        }
+    }
+
+    private fun clearPinnedRefusal() {
+        if (_uiState.value.allPinnedRefusalLimit != null) {
+            _uiState.value = _uiState.value.copy(allPinnedRefusalLimit = null)
+        }
     }
 
     private fun existingProfile(address: String): VehicleProfile? =
