@@ -23,11 +23,8 @@ import com.rideflux.domain.wheel.WheelIdentityEvidence
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import java.io.IOException
 
 private val Context.rideFluxVehicles by preferencesDataStore(name = "rideflux_vehicles")
 
@@ -48,6 +45,7 @@ private val Context.rideFluxVehicles by preferencesDataStore(name = "rideflux_ve
 class DataStoreVehicleProfileStore internal constructor(
     private val dataStore: DataStore<Preferences>,
     scope: CoroutineScope,
+    private val diagnostics: DataStoreReadDiagnostics = DataStoreReadDiagnostics.Logcat,
 ) : VehicleProfileStore {
     constructor(
         context: Context,
@@ -55,9 +53,7 @@ class DataStoreVehicleProfileStore internal constructor(
     ) : this(context.applicationContext.rideFluxVehicles, scope)
 
     override val profiles: StateFlow<List<VehicleProfile>> = dataStore.data
-        .catch { error ->
-            if (error is IOException) emit(emptyPreferences()) else throw error
-        }
+        .retryTransientDataStoreReads(STORE_NAME, diagnostics)
         .map(::decodeAll)
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
@@ -66,12 +62,12 @@ class DataStoreVehicleProfileStore internal constructor(
         .stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     override suspend fun current(): List<VehicleProfile> =
-        dataStore.data
-            .catch { error ->
-                if (error is IOException) emit(emptyPreferences()) else throw error
-            }
-            .map(::decodeAll)
-            .first()
+        dataStore.readPreferencesWithRetry(
+            STORE_NAME,
+            diagnostics,
+            fallback = { decodeAll(emptyPreferences()) },
+            decode = ::decodeAll,
+        )
 
     override suspend fun profile(address: String): VehicleProfile? {
         val key = normalizeVehicleAddress(address)
@@ -79,7 +75,7 @@ class DataStoreVehicleProfileStore internal constructor(
     }
 
     override suspend fun upsert(profile: VehicleProfile) {
-        dataStore.edit { preferences ->
+        dataStore.editWithWarmRead { preferences ->
             preferences[stringPreferencesKey(PREFIX + profile.id)] = encode(profile)
         }
     }
@@ -91,9 +87,9 @@ class DataStoreVehicleProfileStore internal constructor(
         val key = normalizeVehicleAddress(address)
         val preferenceKey = stringPreferencesKey(PREFIX + key)
         var updated: VehicleProfile? = null
-        dataStore.edit { preferences ->
-            val stored = preferences[preferenceKey] ?: return@edit
-            val current = decode(stored)?.takeIf { it.address == key } ?: return@edit
+        dataStore.editWithWarmRead { preferences ->
+            val stored = preferences[preferenceKey] ?: return@editWithWarmRead
+            val current = decode(stored)?.takeIf { it.address == key } ?: return@editWithWarmRead
             val next = transform(current)
             preferences[preferenceKey] = encode(next)
             updated = next
@@ -103,7 +99,7 @@ class DataStoreVehicleProfileStore internal constructor(
 
     override suspend fun remove(address: String) {
         val key = normalizeVehicleAddress(address)
-        dataStore.edit { preferences ->
+        dataStore.editWithWarmRead { preferences ->
             preferences.remove(stringPreferencesKey(PREFIX + key))
         }
     }
@@ -256,6 +252,7 @@ class DataStoreVehicleProfileStore internal constructor(
     }
 
     private companion object {
+        const val STORE_NAME = "vehicle profiles"
         const val VERSION_V1 = "v1"
         const val VERSION_V2 = "v2"
         const val PREFIX = "vehicle_"

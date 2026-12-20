@@ -216,5 +216,5 @@ class DataStoreVehicleProfileStoreTest {
     private suspend fun awaitProfiles(
         store: DataStoreVehicleProfileStore,
         count: Int,
-    ) = withTimeout(5_000) { store.profiles.first { it.size == count } }
+    ) = withTimeout(STORE_AWAIT_HANG_GUARD_MS) { store.profiles.first { it.size == count } }
 }

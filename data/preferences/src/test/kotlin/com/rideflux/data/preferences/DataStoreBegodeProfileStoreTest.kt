@@ -77,4 +77,4 @@ class DataStoreBegodeProfileStoreRestartTest {
 
 private suspend fun DataStoreBegodeProfileStore.awaitState(
     expected: Map<String, BegodeProtocolProfile>,
-) = withTimeout(5_000) { profiles.first { it == expected } }
+) = withTimeout(STORE_AWAIT_HANG_GUARD_MS) { profiles.first { it == expected } }

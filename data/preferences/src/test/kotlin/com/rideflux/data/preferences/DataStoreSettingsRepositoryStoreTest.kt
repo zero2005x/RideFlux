@@ -68,6 +68,16 @@ class DataStoreSettingsRepositoryStoreTest {
         }
     }
 
+    private object SilentDiagnostics : DataStoreReadDiagnostics {
+        override fun onTransientReadFailuresExhausted(
+            store: String,
+            attempts: Int,
+            error: IOException,
+        ) = Unit
+
+        override fun onCorruption(store: String, error: CorruptionException) = Unit
+    }
+
     private class FailingStore(private val error: Throwable) : DataStore<Preferences> {
         override val data: Flow<Preferences> = flow { throw error }
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
@@ -77,9 +87,9 @@ class DataStoreSettingsRepositoryStoreTest {
     // ---- Read failures --------------------------------------------------
 
     @Test
-    fun anUnreadableStoreYieldsTheDefaults() = runBlocking {
+    fun anUnreadableStoreYieldsTheDefaultsAfterTheReadErrorIsReported() = runBlocking {
         for (failure in listOf(IOException("disk"), CorruptionException("bad bytes"))) {
-            val repository = DataStoreSettingsRepository(FailingStore(failure), scope)
+            val repository = DataStoreSettingsRepository(FailingStore(failure), scope, SilentDiagnostics)
 
             assertEquals(AppSettings(), repository.current())
             assertEquals(AppSettings(), repository.settings.value)

@@ -46,6 +46,16 @@ class DataStoreWheelBatteryPackStoreStoredValuesTest {
         }
     }
 
+    private object SilentDiagnostics : DataStoreReadDiagnostics {
+        override fun onTransientReadFailuresExhausted(
+            store: String,
+            attempts: Int,
+            error: IOException,
+        ) = Unit
+
+        override fun onCorruption(store: String, error: CorruptionException) = Unit
+    }
+
     private class FailingStore(private val error: Throwable) : DataStore<Preferences> {
         override val data: Flow<Preferences> = flow { throw error }
         override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
@@ -73,7 +83,7 @@ class DataStoreWheelBatteryPackStoreStoredValuesTest {
     @Test
     fun anUnreadableStoreMeansNoAnswersYet() {
         for (failure in listOf(IOException("disk"), CorruptionException("bad bytes"))) {
-            val store = DataStoreWheelBatteryPackStore(FailingStore(failure), scope)
+            val store = DataStoreWheelBatteryPackStore(FailingStore(failure), scope, SilentDiagnostics)
 
             assertTrue(store.seriesCells.value.isEmpty())
         }
