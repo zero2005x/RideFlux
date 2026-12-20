@@ -5,6 +5,7 @@
  */
 package com.rideflux.app.ui.scanner
 
+import com.rideflux.app.testing.MainDispatcherRule
 import com.rideflux.domain.device.PlevCategory
 import com.rideflux.domain.device.ScooterDevice
 import com.rideflux.domain.repository.DiscoveredWheel
@@ -14,7 +15,6 @@ import com.rideflux.domain.repository.PlevRepository
 import com.rideflux.domain.repository.ScooterRepository
 import com.rideflux.domain.repository.WheelRepository
 import com.rideflux.domain.wheel.WheelFamily
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,15 +22,12 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
-import org.junit.After
+import kotlinx.coroutines.test.TestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -44,17 +41,10 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class ScannerViewModelScanTest {
 
-    private val dispatcher = UnconfinedTestDispatcher()
+    @get:Rule
+    val mainDispatcher = MainDispatcherRule()
 
-    @Before
-    fun setUp() {
-        Dispatchers.setMain(dispatcher)
-    }
-
-    @After
-    fun tearDown() {
-        Dispatchers.resetMain()
-    }
+    private val dispatcher: TestDispatcher get() = mainDispatcher.testDispatcher
 
     private class Wheels : WheelRepository {
         override fun scan(): Flow<List<DiscoveredWheel>> = flowOf(emptyList())

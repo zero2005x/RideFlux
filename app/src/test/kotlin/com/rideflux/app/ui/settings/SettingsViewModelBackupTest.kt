@@ -9,6 +9,7 @@ import android.content.ContextWrapper
 import android.net.Uri
 import androidx.lifecycle.ViewModelStore
 import com.rideflux.app.backup.TripBackupManager
+import com.rideflux.app.testing.MainDispatcherRule
 import com.rideflux.data.bridge.DiagnosticLog
 import com.rideflux.data.bridge.DiagnosticLogs
 import com.rideflux.domain.ride.ImportResult
@@ -19,20 +20,17 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -44,6 +42,9 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class SettingsViewModelBackupTest {
+    @get:Rule
+    val mainDispatcher = MainDispatcherRule()
+
     private val resolver = mockk<ContentResolver>()
     private val settings = mockk<SettingsRepository>(relaxed = true)
     private val backup = mockk<TripBackupManager>()
@@ -53,7 +54,6 @@ class SettingsViewModelBackupTest {
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
         every { settings.settings } returns MutableStateFlow(AppSettings())
         val context = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
             override fun getContentResolver(): ContentResolver = resolver
@@ -65,7 +65,6 @@ class SettingsViewModelBackupTest {
     @After
     fun tearDown() {
         models.clear()
-        Dispatchers.resetMain()
     }
 
     @Test

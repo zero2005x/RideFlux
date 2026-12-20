@@ -1,27 +1,24 @@
 package com.rideflux.app.ui.bond
 
+import com.rideflux.app.testing.MainDispatcherRule
 import com.rideflux.domain.bond.BondBackup
 import com.rideflux.domain.bond.BondEntry
 import com.rideflux.domain.bond.BondEnvelope
 import com.rideflux.domain.bond.BondFamily
 import com.rideflux.domain.bond.BondStore
 import java.time.Instant
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
-import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -53,13 +50,13 @@ class BondBackupViewModelTest {
         }
     }
 
-    private val scheduler = TestCoroutineScheduler()
-    private val dispatcher = UnconfinedTestDispatcher(scheduler)
+    @get:Rule
+    val mainDispatcher = MainDispatcherRule()
+
+    private val scheduler: TestCoroutineScheduler get() = mainDispatcher.scheduler
+    private val dispatcher: TestDispatcher get() = mainDispatcher.testDispatcher
     private val pass = "correct horse battery"
     private fun chars(s: String = pass) = s.toCharArray()
-
-    @Before fun setUp() = Dispatchers.setMain(dispatcher)
-    @After fun tearDown() = Dispatchers.resetMain()
 
     private fun entry(mac: String, seed: Int = 1, label: String = "scooter", model: String? = null) =
         BondEntry(mac, BondFamily.XIAOMI_MI, ByteArray(12) { (it + seed).toByte() }, label, model)

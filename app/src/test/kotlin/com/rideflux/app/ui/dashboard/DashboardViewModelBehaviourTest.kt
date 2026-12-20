@@ -9,6 +9,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import com.rideflux.app.testing.MainDispatcherRule
 import com.rideflux.domain.alert.ThresholdAlert
 import com.rideflux.domain.command.CommandOutcome
 import com.rideflux.domain.command.WheelCommand
@@ -39,9 +40,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestCoroutineScheduler
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -50,6 +48,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -72,7 +71,10 @@ import java.util.concurrent.atomic.AtomicInteger
 @OptIn(ExperimentalCoroutinesApi::class)
 class DashboardViewModelBehaviourTest {
 
-    private val scheduler = TestCoroutineScheduler()
+    @get:Rule
+    val mainDispatcher = MainDispatcherRule()
+
+    private val scheduler: TestCoroutineScheduler get() = mainDispatcher.scheduler
     private val collectors = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val stores = mutableMapOf<DashboardViewModel, ViewModelStore>()
     private val settingsFlow = MutableStateFlow(AppSettings())
@@ -87,7 +89,6 @@ class DashboardViewModelBehaviourTest {
     @Before
     fun setUp() {
         every { settings.settings } returns settingsFlow
-        Dispatchers.setMain(UnconfinedTestDispatcher(scheduler))
         shadowOf(RuntimeEnvironment.getApplication()).clearStartedServices()
     }
 
@@ -95,7 +96,6 @@ class DashboardViewModelBehaviourTest {
     fun tearDown() {
         collectors.cancel()
         stores.values.forEach { it.clear() }
-        Dispatchers.resetMain()
     }
 
     // ---- Construction -------------------------------------------------
