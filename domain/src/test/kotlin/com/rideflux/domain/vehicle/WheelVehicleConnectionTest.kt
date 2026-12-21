@@ -5,6 +5,7 @@
  */
 package com.rideflux.domain.vehicle
 
+import com.rideflux.domain.command.BlockedReason
 import com.rideflux.domain.command.CommandOutcome
 import com.rideflux.domain.command.WheelCommand
 import com.rideflux.domain.connection.ConnectionState
@@ -183,7 +184,15 @@ class WheelVehicleConnectionTest {
         wheel.outcome = CommandOutcome.Unsupported(WheelCommand.Beep)
         assertEquals(VehicleCommandOutcome.Unsupported(beep), connection.dispatch(beep))
 
-        wheel.outcome = CommandOutcome.InvalidArgument(WheelCommand.Beep, "moving")
+        wheel.outcome = CommandOutcome.Blocked(WheelCommand.PowerOff, BlockedReason.Moving)
+        val powerOff = VehicleCommand.Wheel(WheelCommand.PowerOff)
+        val blocked = connection.dispatch(powerOff)
+        assertTrue(blocked is VehicleCommandOutcome.DeviceOutcome)
+        blocked as VehicleCommandOutcome.DeviceOutcome
+        assertEquals(powerOff, blocked.command)
+        assertEquals(CommandOutcome.Blocked(WheelCommand.PowerOff, BlockedReason.Moving), blocked.outcome)
+
+        wheel.outcome = CommandOutcome.InvalidArgument(WheelCommand.Beep, "out of range")
         val invalid = connection.dispatch(beep)
         assertTrue(invalid is VehicleCommandOutcome.DeviceOutcome)
         invalid as VehicleCommandOutcome.DeviceOutcome

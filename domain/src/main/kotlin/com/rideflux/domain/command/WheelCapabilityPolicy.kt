@@ -46,3 +46,11 @@ fun WheelCapabilities.isReadOnly(): Boolean =
         !rideModes && !maxSpeed && !tiltback && !pedalSensitivity &&
         !pedalHorizontal && !calibration && !powerOff && !volume &&
         !playSound && !pinUnlock
+
+/**
+ * True when at least one [com.rideflux.domain.safety.DangerTier.CRITICAL]
+ * control is supported by this matrix.
+ */
+fun WheelCapabilities.supportsAnyCriticalControl(): Boolean =
+    rideModes || maxSpeed || tiltback || pedalSensitivity ||
+        pedalHorizontal || calibration || powerOff || pinUnlock

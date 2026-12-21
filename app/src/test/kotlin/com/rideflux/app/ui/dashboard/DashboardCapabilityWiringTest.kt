@@ -9,6 +9,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import com.rideflux.domain.command.BlockedReason
 import com.rideflux.domain.command.CommandOutcome
 import com.rideflux.domain.command.WheelCommand
 import com.rideflux.domain.connection.ConnectionState
@@ -271,6 +272,124 @@ class DashboardCapabilityWiringTest {
         assertEquals(PlevCategory.SCOOTER, viewModel.deviceCategory)
     }
 
+    @Test
+    fun `unsupported critical command while moving reports UNSUPPORTED instead of BLOCKED`() = runBlocking {
+        val connection = FakeConnection(
+            capabilities = InmotionI2WheelCodec.READ_ONLY_CAPABILITIES,
+            support = WheelSupport.FAMILY_ONLY,
+        )
+        connection.telemetry.value = WheelTelemetry(timestampMillis = 1_000L, speedKmh = 18f)
+        val viewModel = create(FakeWheelRepository(mapOf(ADDRESS to connection)), handle(ADDRESS))
+        collect(viewModel.uiState)
+        await("moving read-only state") {
+            viewModel.uiState.value.takeIf { it.capabilities != null && (it.speedKmh ?: 0f) > 0f }
+        }
+
+        viewModel.powerOff()
+        val failure = await("unsupported power off") {
+            viewModel.uiState.value.commandFailure?.takeIf { it.operation == "power off" }
+        }
+        assertEquals(CommandFailureReason.UNSUPPORTED, failure.reason)
+        assertNull(failure.blockedReason)
+        assertTrue("unsupported command must not reach connection.dispatch", connection.dispatched.isEmpty())
+    }
+
+    @Test
+    fun `supported critical commands while moving report BLOCKED Moving while benign commands succeed`() = runBlocking {
+        val connection = FakeConnection(
+            capabilities = InmotionI2WheelCodec.DEFAULT_CAPABILITIES,
+            support = fullSupport(),
+        )
+        connection.telemetry.value = WheelTelemetry(timestampMillis = 1_000L, speedKmh = 16f)
+        val viewModel = create(FakeWheelRepository(mapOf(ADDRESS to connection)), handle(ADDRESS))
+        collect(viewModel.uiState)
+        await("moving supported state") {
+            viewModel.uiState.value.takeIf { it.capabilities?.powerOff == true && (it.speedKmh ?: 0f) > 0f }
+        }
+
+        viewModel.powerOff()
+        val powerFailure = await("blocked power off") {
+            viewModel.uiState.value.commandFailure?.takeIf { it.operation == "power off" }
+        }
+        assertEquals(CommandFailureReason.BLOCKED, powerFailure.reason)
+        assertEquals(BlockedReason.Moving, powerFailure.blockedReason)
+
+        viewModel.setPedalsMode(1)
+        val modeFailure = await("blocked pedals mode") {
+            viewModel.uiState.value.commandFailure?.takeIf { it.operation == "set pedals mode" }
+        }
+        assertEquals(CommandFailureReason.BLOCKED, modeFailure.reason)
+        assertEquals(BlockedReason.Moving, modeFailure.blockedReason)
+        assertTrue("blocked critical commands must not dispatch", connection.dispatched.isEmpty())
+
+        // Benign command while moving is allowed and clears previous failure
+        viewModel.beep()
+        await("beep dispatched") { connection.dispatched.firstOrNull() }
+        await("failure cleared") { Unit.takeIf { viewModel.uiState.value.commandFailure == null } }
+        assertEquals(listOf<WheelCommand>(WheelCommand.Beep), connection.dispatched.toList())
+    }
+
+    @Test
+    fun `connection Blocked outcome and scooter lock Blocked outcome project typed reason`() = runBlocking {
+        val connection = FakeConnection(
+            capabilities = InmotionI2WheelCodec.DEFAULT_CAPABILITIES,
+            support = fullSupport(),
+        )
+        connection.telemetry.value = WheelTelemetry(timestampMillis = 1_000L, speedKmh = 0f)
+        connection.dispatchOutcome = {
+            CommandOutcome.Blocked(it, BlockedReason.NotStationaryConfirmed)
+        }
+        val viewModel = create(FakeWheelRepository(mapOf(ADDRESS to connection)), handle(ADDRESS))
+        collect(viewModel.uiState)
+        await("stationary supported state") {
+            viewModel.uiState.value.takeIf { it.capabilities?.calibration == true && it.speedKmh == 0f }
+        }
+
+        viewModel.calibrate()
+        val wheelBlocked = await("wheel not stationary failure") {
+            viewModel.uiState.value.commandFailure?.takeIf { it.operation == "calibrate" }
+        }
+        assertEquals(CommandFailureReason.BLOCKED, wheelBlocked.reason)
+        assertEquals(BlockedReason.NotStationaryConfirmed, wheelBlocked.blockedReason)
+    }
+
+    @Test
+    fun `scooter lock and unlock project Blocked outcomes onto commandFailure`() = runBlocking {
+        val scooter = FakeScooter().apply {
+            lockOutcome = CommandOutcome.Blocked(
+                WheelCommand.Raw(byteArrayOf(0x70)),
+                BlockedReason.RegistrationRequired,
+            )
+            unlockOutcome = CommandOutcome.Blocked(
+                WheelCommand.Raw(byteArrayOf(0x71)),
+                BlockedReason.Moving,
+            )
+        }
+        val plev = FakePlevRepository(PlevConnectionHandle.Scooter(scooter))
+        val viewModel = create(
+            FakeWheelRepository(emptyMap()),
+            handle(ADDRESS_A, category = PlevCategory.SCOOTER.name),
+            InMemoryVehicleProfileStore(),
+            plev,
+        )
+        collect(viewModel.uiState)
+        await("scooter connected") { plev.requests.firstOrNull() }
+
+        viewModel.onLockClicked()
+        val lockFailure = await("scooter lock failure") {
+            viewModel.uiState.value.commandFailure?.takeIf { it.operation == "lock" }
+        }
+        assertEquals(CommandFailureReason.BLOCKED, lockFailure.reason)
+        assertEquals(BlockedReason.RegistrationRequired, lockFailure.blockedReason)
+
+        viewModel.onUnlockClicked()
+        val unlockFailure = await("scooter unlock failure") {
+            viewModel.uiState.value.commandFailure?.takeIf { it.operation == "unlock" }
+        }
+        assertEquals(CommandFailureReason.BLOCKED, unlockFailure.reason)
+        assertEquals(BlockedReason.Moving, unlockFailure.blockedReason)
+    }
+
     // ---- Helpers ------------------------------------------------------
 
     private fun fullSupport() = WheelSupport(
@@ -378,10 +497,20 @@ class DashboardCapabilityWiringTest {
         override val handshakeState = MutableStateFlow(ScooterHandshakeState.READY_FOR_TELEMETRY)
         override val registrationState = MutableStateFlow(MiRegistrationState.NOT_REQUIRED)
         override val lockSupported = false
+        var lockCalls = 0
+        var unlockCalls = 0
+        var lockOutcome: CommandOutcome = CommandOutcome.Success
+        var unlockOutcome: CommandOutcome = CommandOutcome.Success
         override suspend fun start() = Unit
         override suspend fun close() = Unit
-        override suspend fun lock(): CommandOutcome = CommandOutcome.Success
-        override suspend fun unlock(): CommandOutcome = CommandOutcome.Success
+        override suspend fun lock(): CommandOutcome {
+            lockCalls += 1
+            return lockOutcome
+        }
+        override suspend fun unlock(): CommandOutcome {
+            unlockCalls += 1
+            return unlockOutcome
+        }
         override suspend fun readRegister(register: Int, readLength: Int): ByteArray? = null
     }
 

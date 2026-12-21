@@ -5,6 +5,7 @@
 package com.rideflux.data.ble
 
 import com.rideflux.domain.codec.DecodeEvent
+import com.rideflux.domain.command.BlockedReason
 import com.rideflux.domain.command.CommandOutcome
 import com.rideflux.domain.command.WheelCommand
 import com.rideflux.domain.connection.ConnectionState
@@ -54,7 +55,10 @@ class BegodeRawBmsConnectionTest {
         runCurrent()
         repeat(3) { transport.emit(byteArrayOf(1)); runCurrent() }
         assertEquals(100L, connection.telemetry.value.timestampMillis)
-        assertTrue(connection.dispatch(WheelCommand.PowerOff) is CommandOutcome.InvalidArgument)
+        assertEquals(
+            CommandOutcome.Blocked(WheelCommand.PowerOff, BlockedReason.NotStationaryConfirmed),
+            connection.dispatch(WheelCommand.PowerOff),
+        )
         assertTrue(transport.writes.isEmpty())
         transport.emit(byteArrayOf(0))
         runCurrent()

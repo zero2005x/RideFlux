@@ -412,4 +412,9 @@
     <string name="command_failed_invalid">Opdracht geweigerd: %1$s</string>
     <string name="command_failed_transport">Opdracht heeft het wiel niet bereikt.</string>
     <string name="command_failed_not_connected">Niet verbonden.</string>
+    <string name="command_blocked_moving">Stop eerst — het voertuig moet stilstaand (snelheid nul) zijn.</string>
+    <string name="command_blocked_stale">Wachten op actuele snelheidstelemetrie voordat deze opdracht wordt uitgevoerd.</string>
+    <string name="command_blocked_not_stationary">Blijf stilstaan tot stilstaand (snelheid nul) is bevestigd.</string>
+    <string name="command_blocked_forbidden">Deze opdracht is uitgeschakeld voor de veiligheid van de rijder.</string>
+    <string name="command_blocked_registration">Voltooi eerst de registratie van het voertuig.</string>
 </resources>

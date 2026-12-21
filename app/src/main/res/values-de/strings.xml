@@ -412,4 +412,9 @@
     <string name="command_failed_invalid">Befehl abgelehnt: %1$s</string>
     <string name="command_failed_transport">Befehl hat das Rad nicht erreicht.</string>
     <string name="command_failed_not_connected">Nicht verbunden.</string>
+    <string name="command_blocked_moving">Zuerst anhalten — Stillstand (Geschwindigkeit null) erforderlich.</string>
+    <string name="command_blocked_stale">Warte auf aktuelle Geschwindigkeitsdaten vor Ausführung dieses Befehls.</string>
+    <string name="command_blocked_not_stationary">Stillstehen, bis Stillstand (Geschwindigkeit null) bestätigt ist.</string>
+    <string name="command_blocked_forbidden">Dieser Befehl ist zur Sicherheit deaktiviert.</string>
+    <string name="command_blocked_registration">Schließe zuerst die Fahrzeugregistrierung ab.</string>
 </resources>

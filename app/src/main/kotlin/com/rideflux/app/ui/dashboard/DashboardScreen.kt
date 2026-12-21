@@ -103,6 +103,8 @@ import com.rideflux.app.ui.dashboard.pages.TripsPage
 import com.rideflux.app.recording.RecordingService
 import com.rideflux.app.recording.RecordingUiState
 import com.rideflux.domain.alert.ThresholdAlert
+import com.rideflux.domain.command.BlockedReason
+import com.rideflux.domain.command.supportsAnyCriticalControl
 import com.rideflux.domain.connection.ConnectionState
 import com.rideflux.domain.connection.ScooterHandshakeState
 import com.rideflux.domain.connection.MiRegistrationState
@@ -603,6 +605,16 @@ fun DashboardScreen(
                             },
                         )
                         if (uiState.deviceCategory == PlevCategory.SCOOTER) {
+                            uiState.commandFailure?.let { failure ->
+                                Text(
+                                    text = commandFailureText(failure),
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                                        .testTag("dashboard_command_failure"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
                             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val enabled = isScooterLockActionEnabled(uiState)
@@ -999,6 +1011,13 @@ internal fun limitedSupportText(support: com.rideflux.domain.wheel.WheelSupport)
 @Composable
 private fun commandFailureText(failure: CommandFailure): String = when (failure.reason) {
     CommandFailureReason.UNSUPPORTED -> stringResource(R.string.command_failed_unsupported)
+    CommandFailureReason.BLOCKED -> when (failure.blockedReason) {
+        BlockedReason.Moving, null -> stringResource(R.string.command_blocked_moving)
+        BlockedReason.TelemetryStale -> stringResource(R.string.command_blocked_stale)
+        BlockedReason.NotStationaryConfirmed -> stringResource(R.string.command_blocked_not_stationary)
+        BlockedReason.Forbidden -> stringResource(R.string.command_blocked_forbidden)
+        BlockedReason.RegistrationRequired -> stringResource(R.string.command_blocked_registration)
+    }
     CommandFailureReason.INVALID_ARGUMENT ->
         stringResource(R.string.command_failed_invalid, failure.detail.orEmpty())
     CommandFailureReason.TRANSPORT_ERROR -> stringResource(R.string.command_failed_transport)
@@ -1027,11 +1046,12 @@ private fun ControlsCard(
 ) {
     val ready = enabled
     val headlightEnabled = ready && capabilities?.headlight == true
-    val rideModesEnabled = ready && capabilities?.rideModes == true
+    val rideModesEnabled = actionsPermitted && capabilities?.rideModes == true
     val beepEnabled = ready && capabilities?.beep == true
     val speedLimitEnabled = actionsPermitted && capabilities?.maxSpeed == true
     val calibrateEnabled = actionsPermitted && capabilities?.calibration == true
     val powerOffEnabled = actionsPermitted && capabilities?.powerOff == true
+    val hasCriticalControl = capabilities == null || capabilities.supportsAnyCriticalControl()
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -1123,11 +1143,11 @@ private fun ControlsCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-            if (isMoving) {
+            if (isMoving && hasCriticalControl) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("dashboard_moving_safety_notice"),
                 ) {
                     Icon(
                         Icons.Filled.Warning,

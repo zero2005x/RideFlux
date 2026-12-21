@@ -410,4 +410,9 @@
     <string name="command_failed_invalid">Lệnh bị từ chối: %1$s</string>
     <string name="command_failed_transport">Lệnh không đến được bánh xe.</string>
     <string name="command_failed_not_connected">Chưa kết nối</string>
+    <string name="command_blocked_moving">Hãy dừng lại trước — xe phải ở tốc độ bằng không (đang dừng).</string>
+    <string name="command_blocked_stale">Đang chờ dữ liệu tốc độ mới trước khi chạy lệnh này.</string>
+    <string name="command_blocked_not_stationary">Giữ đứng yên cho đến khi xác nhận tốc độ bằng không (đang dừng).</string>
+    <string name="command_blocked_forbidden">Lệnh này bị tắt để đảm bảo an toàn cho người lái.</string>
+    <string name="command_blocked_registration">Hãy hoàn tất đăng ký xe trước.</string>
 </resources>

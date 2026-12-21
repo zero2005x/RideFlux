@@ -414,4 +414,9 @@
     <string name="command_failed_invalid">Comando rejeitado: %1$s</string>
     <string name="command_failed_transport">O comando não chegou à roda.</string>
     <string name="command_failed_not_connected">Não ligado.</string>
+    <string name="command_blocked_moving">Pare primeiro — o veículo tem de estar a velocidade zero (parado).</string>
+    <string name="command_blocked_stale">A aguardar telemetria de velocidade atualizada antes de executar este comando.</string>
+    <string name="command_blocked_not_stationary">Mantenha-se parado até que a velocidade zero (parado) seja confirmada.</string>
+    <string name="command_blocked_forbidden">Este comando está desativado para segurança do utilizador.</string>
+    <string name="command_blocked_registration">Conclua primeiro o registo do veículo.</string>
 </resources>

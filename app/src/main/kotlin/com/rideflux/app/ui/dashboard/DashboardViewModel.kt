@@ -10,12 +10,15 @@ import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rideflux.domain.command.BlockedReason
 import com.rideflux.domain.command.CommandOutcome
+import com.rideflux.domain.command.dangerTier
 import com.rideflux.domain.command.supports
 import com.rideflux.app.recording.RecordingService
 import com.rideflux.domain.alert.ThresholdAlert
 import com.rideflux.domain.alert.ThresholdMonitor
 import com.rideflux.domain.command.WheelCommand
+import com.rideflux.domain.safety.DangerTier
 import com.rideflux.domain.connection.ConnectionState
 import com.rideflux.domain.connection.WheelConnection
 import com.rideflux.domain.connection.WheelSessionSnapshot
@@ -85,6 +88,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
  */
 enum class CommandFailureReason {
     UNSUPPORTED,
+    BLOCKED,
     INVALID_ARGUMENT,
     TRANSPORT_ERROR,
     NOT_CONNECTED,
@@ -94,6 +98,7 @@ data class CommandFailure(
     val operation: String,
     val reason: CommandFailureReason,
     val detail: String? = null,
+    val blockedReason: BlockedReason? = null,
 )
 
 /**
@@ -206,10 +211,12 @@ fun scooterDashboardState(
     useMetric: Boolean = true,
     keepScreenOnDashboard: Boolean = true,
     miRegistration: MiRegistrationState = MiRegistrationState.NOT_REQUIRED,
+    commandFailure: CommandFailure? = null,
 ): DashboardUiState = DashboardUiState(
     connectionState = connectionState,
     deviceCategory = PlevCategory.SCOOTER,
     deviceModel = scooter.device.model,
+    commandFailure = commandFailure,
     speedKmh = telemetry?.speedKmh,
     batteryPercent = telemetry?.batteryPercent,
     totalDistanceMetres = telemetry?.totalDistanceMetres,
@@ -643,14 +650,14 @@ class DashboardViewModel @Inject constructor(
     fun onLockClicked() {
         viewModelScope.launch {
             val scooter = connectionAsync.await() as? PlevConnectionHandle.Scooter ?: return@launch
-            scooter.scooter.lock()
+            projectOutcome("lock", scooter.scooter.lock())
         }
     }
 
     fun onUnlockClicked() {
         viewModelScope.launch {
             val scooter = connectionAsync.await() as? PlevConnectionHandle.Scooter ?: return@launch
-            scooter.scooter.unlock()
+            projectOutcome("unlock", scooter.scooter.unlock())
         }
     }
 
@@ -701,49 +708,32 @@ class DashboardViewModel @Inject constructor(
 
     /**
      * Power off the wheel remotely.
-     * Guarded by vehicle speed: will not execute if speed > 0 km/h.
+     * Support is evaluated before motion gating; critical while moving returns [CommandOutcome.Blocked].
      */
     fun powerOff() {
-        if (rejectIfMoving("power off")) return
         launchCommand(WheelCommand.PowerOff, "power off")
     }
 
     /**
      * Calibrate the wheel's gyroscope / horizontal zero.
-     * Guarded by vehicle speed: will not execute if speed > 0 km/h.
+     * Support is evaluated before motion gating; critical while moving returns [CommandOutcome.Blocked].
      */
     fun calibrate() {
-        if (rejectIfMoving("calibrate")) return
         launchCommand(WheelCommand.Calibrate, "calibrate")
     }
 
     /**
      * Set the maximum speed limit in km/h.
-     * Guarded by vehicle speed: will not execute if speed > 0 km/h.
+     * Support is evaluated before motion gating; critical while moving returns [CommandOutcome.Blocked].
      */
     fun setMaxSpeedKmh(kmh: Float) {
-        if (rejectIfMoving("set max speed")) return
         launchCommand(WheelCommand.SetMaxSpeedKmh(kmh), "set max speed")
-    }
-
-    private fun rejectIfMoving(operation: String): Boolean {
-        val speed = uiState.value.speedKmh ?: 0f
-        if (speed > 0f) {
-            val failure = CommandFailure(
-                operation = operation,
-                reason = CommandFailureReason.INVALID_ARGUMENT,
-                detail = "vehicle is moving (${speed} km/h)",
-            )
-            commandFailureFlow.value = failure
-            Log.w(TAG, "$operation blocked: vehicle is in motion (speed=$speed km/h)")
-            return true
-        }
-        return false
     }
 
     /**
      * Run one user-visible command, gate it on the published capability
-     * matrix, and project its outcome into [DashboardUiState.commandFailure].
+     * matrix before any motion check, and project its outcome into
+     * [DashboardUiState.commandFailure].
      *
      * The gate here is a UX guard; the connection and codec repeat it. In
      * particular a `null` matrix (before identification) is left to the codec,
@@ -770,6 +760,19 @@ class DashboardViewModel @Inject constructor(
             commandFailureFlow.value = CommandFailure(operation, CommandFailureReason.UNSUPPORTED)
             return outcome
         }
+        val tier = command.dangerTier
+        if (tier == DangerTier.FORBIDDEN) {
+            val outcome = CommandOutcome.Blocked(command, BlockedReason.Forbidden)
+            projectOutcome(operation, outcome)
+            return outcome
+        }
+        val speed = uiState.value.speedKmh ?: 0f
+        if (tier == DangerTier.CRITICAL && speed > 0f) {
+            Log.w(TAG, "$operation blocked: vehicle is in motion (speed=$speed km/h)")
+            val outcome = CommandOutcome.Blocked(command, BlockedReason.Moving)
+            projectOutcome(operation, outcome)
+            return outcome
+        }
         val outcome = try {
             dispatch(command)
         } catch (e: CancellationException) {
@@ -778,10 +781,22 @@ class DashboardViewModel @Inject constructor(
             Log.e(TAG, "Failed to $operation on $address", e)
             CommandOutcome.TransportError(command, e)
         }
+        projectOutcome(operation, outcome)
+        return outcome
+    }
+
+    private fun projectOutcome(operation: String, outcome: CommandOutcome) {
         when (outcome) {
             is CommandOutcome.Success -> commandFailureFlow.value = null
             is CommandOutcome.Unsupported -> {
                 commandFailureFlow.value = CommandFailure(operation, CommandFailureReason.UNSUPPORTED)
+            }
+            is CommandOutcome.Blocked -> {
+                commandFailureFlow.value = CommandFailure(
+                    operation = operation,
+                    reason = CommandFailureReason.BLOCKED,
+                    blockedReason = outcome.reason,
+                )
             }
             is CommandOutcome.InvalidArgument -> {
                 commandFailureFlow.value = CommandFailure(
@@ -798,7 +813,6 @@ class DashboardViewModel @Inject constructor(
                 )
             }
         }
-        return outcome
     }
 
     /**
@@ -989,7 +1003,8 @@ class DashboardViewModel @Inject constructor(
                 scooter.telemetry,
                 pairingFlow,
                 settingsRepository.settings,
-            ) { state, telemetry, (handshake, registration, countdown), settings ->
+                commandFailureFlow,
+            ) { state, telemetry, (handshake, registration, countdown), settings, failure ->
                 scooterDashboardState(
                     scooter = scooter,
                     connectionState = state,
@@ -999,6 +1014,7 @@ class DashboardViewModel @Inject constructor(
                     useMetric = settings.useMetric,
                     keepScreenOnDashboard = settings.keepScreenOnDashboard,
                     miRegistration = registration,
+                    commandFailure = failure,
                 )
             }
         }

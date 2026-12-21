@@ -1,5 +1,7 @@
 package com.rideflux.domain.safety
 
+import com.rideflux.domain.command.BlockedReason
+
 enum class DangerTier(val wireName: String) {
     LISTEN("T-LISTEN"), BENIGN("T-BENIGN"), CRITICAL("T-CRITICAL"), FORBIDDEN("T-FORBIDDEN")
 }
@@ -38,10 +40,30 @@ class MotionInterlock(private val maxSampleAgeMillis: Long = 1_500L) {
         return if (moving) MotionState.MOVING else if (zeroFrames >= 3) MotionState.STATIONARY_CONFIRMED else MotionState.UNKNOWN
     }
 
+    /**
+     * Returns `null` when a command of [tier] is permitted at [nowMillis], or
+     * the exact [BlockedReason] derived from the interlock state when refused.
+     */
+    @Synchronized fun blockReason(tier: DangerTier, nowMillis: Long): BlockedReason? {
+        if (tier == DangerTier.FORBIDDEN) return BlockedReason.Forbidden
+        if (tier != DangerTier.CRITICAL) return null
+        val last = lastSampleAt ?: return BlockedReason.NotStationaryConfirmed
+        if (nowMillis < last || nowMillis - last > maxSampleAgeMillis) {
+            return BlockedReason.TelemetryStale
+        }
+        if (moving) return BlockedReason.Moving
+        return if (zeroFrames >= 3) null else BlockedReason.NotStationaryConfirmed
+    }
+
     @Synchronized fun requireAllowed(tier: DangerTier, nowMillis: Long) {
-        if (tier == DangerTier.FORBIDDEN) throw SecurityException("Forbidden vehicle command")
-        if (tier == DangerTier.CRITICAL && state(nowMillis) != MotionState.STATIONARY_CONFIRMED) {
-            throw SecurityException("Three fresh stationary speed frames are required")
+        when (blockReason(tier, nowMillis)) {
+            null -> return
+            BlockedReason.Forbidden -> throw SecurityException("Forbidden vehicle command")
+            BlockedReason.Moving,
+            BlockedReason.TelemetryStale,
+            BlockedReason.NotStationaryConfirmed,
+            BlockedReason.RegistrationRequired,
+            -> throw SecurityException("Three fresh stationary speed frames are required")
         }
     }
 }

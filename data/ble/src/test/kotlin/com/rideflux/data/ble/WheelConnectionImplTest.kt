@@ -6,6 +6,7 @@
 package com.rideflux.data.ble
 
 import com.rideflux.domain.codec.DecodeEvent
+import com.rideflux.domain.command.BlockedReason
 import com.rideflux.domain.command.CommandOutcome
 import com.rideflux.domain.command.WheelCommand
 import com.rideflux.domain.connection.ConnectionState
@@ -53,27 +54,28 @@ class WheelConnectionImplTest {
         conn.start()
         runCurrent()
         val critical = WheelCommand.SetMaxSpeedKmh(20f)
-        assertTrue(conn.dispatch(critical) is CommandOutcome.InvalidArgument)
+        val raw = WheelCommand.Raw(byteArrayOf(0x00))
+        assertEquals(CommandOutcome.Blocked(critical, BlockedReason.NotStationaryConfirmed), conn.dispatch(critical))
         repeat(2) {
             transport.emit(byteArrayOf(0))
             runCurrent()
         }
-        assertTrue(conn.dispatch(critical) is CommandOutcome.InvalidArgument)
+        assertEquals(CommandOutcome.Blocked(critical, BlockedReason.NotStationaryConfirmed), conn.dispatch(critical))
         transport.emit(byteArrayOf(0))
         runCurrent()
         assertEquals(CommandOutcome.Success, conn.dispatch(critical))
         transport.emit(byteArrayOf(1))
         runCurrent()
-        assertTrue(conn.dispatch(critical) is CommandOutcome.InvalidArgument)
-        assertTrue(conn.dispatch(WheelCommand.PowerOff) is CommandOutcome.InvalidArgument)
-        assertTrue(conn.dispatch(WheelCommand.Raw(byteArrayOf(0x00))) is CommandOutcome.InvalidArgument)
+        assertEquals(CommandOutcome.Blocked(critical, BlockedReason.Moving), conn.dispatch(critical))
+        assertEquals(CommandOutcome.Blocked(WheelCommand.PowerOff, BlockedReason.Moving), conn.dispatch(WheelCommand.PowerOff))
+        assertEquals(CommandOutcome.Blocked(raw, BlockedReason.Forbidden), conn.dispatch(raw))
         assertEquals(1, transport.writes.size)
         repeat(3) {
             transport.emit(byteArrayOf(0))
             runCurrent()
         }
         assertEquals(CommandOutcome.Success, conn.dispatch(WheelCommand.PowerOff))
-        assertTrue(conn.dispatch(WheelCommand.Raw(byteArrayOf(0x00))) is CommandOutcome.InvalidArgument)
+        assertEquals(CommandOutcome.Blocked(raw, BlockedReason.Forbidden), conn.dispatch(raw))
         assertEquals(2, transport.writes.size)
     }
 
@@ -620,19 +622,22 @@ class WheelConnectionImplTest {
         runCurrent()
 
         assertEquals(12f, conn.speedKmh.value)
+        codec.onEncode = { listOf(byteArrayOf(0x0A)) }
 
-        // Dangerous commands must be rejected
+        // Supported dangerous commands must be blocked with Moving while speed > 0
         val powerOutcome = conn.powerOff()
-        assertTrue("powerOff was $powerOutcome", powerOutcome is CommandOutcome.InvalidArgument)
+        assertEquals(CommandOutcome.Blocked(WheelCommand.PowerOff, BlockedReason.Moving), powerOutcome)
 
         val calibrateOutcome = conn.calibrate()
-        assertTrue("calibrate was $calibrateOutcome", calibrateOutcome is CommandOutcome.InvalidArgument)
+        assertEquals(CommandOutcome.Blocked(WheelCommand.Calibrate, BlockedReason.Moving), calibrateOutcome)
 
         val speedLimitOutcome = conn.setMaxSpeedKmh(25f)
-        assertTrue("setMaxSpeedKmh was $speedLimitOutcome", speedLimitOutcome is CommandOutcome.InvalidArgument)
+        assertEquals(
+            CommandOutcome.Blocked(WheelCommand.SetMaxSpeedKmh(25f), BlockedReason.Moving),
+            speedLimitOutcome,
+        )
 
         // Non-hazardous commands must not be blocked by speed
-        codec.onEncode = { listOf(byteArrayOf(0x0A)) }
         val beepOutcome = conn.beep()
         assertTrue("beep was $beepOutcome", beepOutcome is CommandOutcome.Success)
 

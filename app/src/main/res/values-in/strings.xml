@@ -412,4 +412,9 @@
     <string name="command_failed_invalid">Perintah ditolak: %1$s</string>
     <string name="command_failed_transport">Perintah tidak sampai ke roda.</string>
     <string name="command_failed_not_connected">Tidak terhubung</string>
+    <string name="command_blocked_moving">Berhenti dahulu — kendaraan harus pada kecepatan nol (diam).</string>
+    <string name="command_blocked_stale">Menunggu telemetri kecepatan terbaru sebelum menjalankan perintah ini.</string>
+    <string name="command_blocked_not_stationary">Tetap diam hingga kecepatan nol (diam) terkonfirmasi.</string>
+    <string name="command_blocked_forbidden">Perintah ini dinonaktifkan demi keselamatan pengendara.</string>
+    <string name="command_blocked_registration">Selesaikan pendaftaran kendaraan terlebih dahulu.</string>
 </resources>

@@ -414,4 +414,9 @@
     <string name="command_failed_invalid">Commande refusée : %1$s</string>
     <string name="command_failed_transport">La commande n a pas atteint la roue.</string>
     <string name="command_failed_not_connected">Non connecté.</string>
+    <string name="command_blocked_moving">Arrêtez-vous d\'abord — vitesse nulle (à l\'arrêt) requise.</string>
+    <string name="command_blocked_stale">En attente de données de vitesse récentes avant d\'exécuter cette commande.</string>
+    <string name="command_blocked_not_stationary">Restez immobile jusqu\'à confirmation de la vitesse nulle (à l\'arrêt).</string>
+    <string name="command_blocked_forbidden">Cette commande est désactivée pour la sécurité.</string>
+    <string name="command_blocked_registration">Terminez d\'abord l\'enregistrement du véhicule.</string>
 </resources>

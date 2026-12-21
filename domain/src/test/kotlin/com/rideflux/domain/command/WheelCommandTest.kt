@@ -5,6 +5,7 @@
  */
 package com.rideflux.domain.command
 
+import com.rideflux.domain.safety.DangerTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -122,6 +123,41 @@ class WheelCommandTest {
     fun `pin stays redacted when wrapped in a failure outcome`() {
         val outcome = CommandOutcome.TransportError(WheelCommand.UnlockWithPin("48213"), null)
         assertFalse("PIN leaked: $outcome", outcome.toString().contains("48213"))
+        val blocked = CommandOutcome.Blocked(WheelCommand.UnlockWithPin("48213"), BlockedReason.Moving)
+        assertFalse("PIN leaked in Blocked: $blocked", blocked.toString().contains("48213"))
+        assertEquals(BlockedReason.Moving, blocked.reason)
+    }
+
+    @Test
+    fun `dangerTier classifies all command variants without drift`() {
+        assertEquals(DangerTier.FORBIDDEN, WheelCommand.Raw(byteArrayOf(0x01)).dangerTier)
+
+        val critical = listOf(
+            WheelCommand.PowerOff,
+            WheelCommand.Calibrate,
+            WheelCommand.SetMaxSpeedKmh(25f),
+            WheelCommand.SetTiltbackKmh(25f),
+            WheelCommand.SetPedalSensitivity(50),
+            WheelCommand.SetPedalHorizontal(1.5f),
+            WheelCommand.SetRideMode(1),
+            WheelCommand.UnlockWithPin("1234"),
+        )
+        critical.forEach { cmd ->
+            assertEquals("expected CRITICAL for $cmd", DangerTier.CRITICAL, cmd.dangerTier)
+        }
+
+        val benign = listOf(
+            WheelCommand.SetHeadlight(true),
+            WheelCommand.SetLedStrip(true),
+            WheelCommand.SetDecorativeLights(false),
+            WheelCommand.Beep,
+            WheelCommand.Horn,
+            WheelCommand.SetVolume(60),
+            WheelCommand.PlaySound(2),
+        )
+        benign.forEach { cmd ->
+            assertEquals("expected BENIGN for $cmd", DangerTier.BENIGN, cmd.dangerTier)
+        }
     }
 
     // ---- Raw ------------------------------------------------------------

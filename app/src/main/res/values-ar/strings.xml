@@ -421,4 +421,9 @@
     <string name="command_failed_invalid">تم رفض الأمر: %1$s</string>
     <string name="command_failed_transport">لم يصل الأمر إلى العجلة.</string>
     <string name="command_failed_not_connected">غير متصل</string>
+    <string name="command_blocked_moving">توقف أولاً — يجب أن تكون المركبة عند سرعة صفر (متوقف).</string>
+    <string name="command_blocked_stale">بانتظار بيانات سرعة حديثة قبل تنفيذ هذا الأمر.</string>
+    <string name="command_blocked_not_stationary">ابق متوقفاً حتى يتم تأكيد سرعة صفر (متوقف).</string>
+    <string name="command_blocked_forbidden">هذا الأمر معطل لسلامة الراكب.</string>
+    <string name="command_blocked_registration">أكمل تسجيل المركبة أولاً.</string>
 </resources>

@@ -5,6 +5,8 @@
  */
 package com.rideflux.domain.command
 
+import com.rideflux.domain.safety.DangerTier
+
 /**
  * Typed, family-agnostic command issued to a
  * [com.rideflux.domain.connection.WheelConnection].
@@ -127,6 +129,55 @@ sealed class WheelCommand {
 }
 
 /**
+ * Typed reason why a supported command was refused by a safety or session gate.
+ */
+enum class BlockedReason {
+    /** Latest fresh speed sample within the interlock window reports motion (> 0 km/h). */
+    Moving,
+
+    /** A previously observed speed sample is older than the interlock freshness window. */
+    TelemetryStale,
+
+    /** Fewer than three fresh zero-speed frames have arrived in the current window. */
+    NotStationaryConfirmed,
+
+    /** Command belongs to [DangerTier.FORBIDDEN] (e.g. [WheelCommand.Raw]). */
+    Forbidden,
+
+    /** Vehicle requires interactive registration or pairing completion before commands may run. */
+    RegistrationRequired,
+}
+
+/**
+ * Unchanged danger-tier classification across all [WheelCommand] variants:
+ * - [WheelCommand.Raw] is [DangerTier.FORBIDDEN];
+ * - power-off, calibration, speed/tilt-back limits, pedal sensitivity/horizontal,
+ *   ride mode and PIN unlock are [DangerTier.CRITICAL];
+ * - lights, beep, horn, volume and sound playback are [DangerTier.BENIGN].
+ */
+val WheelCommand.dangerTier: DangerTier
+    get() = when (this) {
+        is WheelCommand.Raw -> DangerTier.FORBIDDEN
+        WheelCommand.PowerOff,
+        WheelCommand.Calibrate,
+        is WheelCommand.SetMaxSpeedKmh,
+        is WheelCommand.SetTiltbackKmh,
+        is WheelCommand.SetPedalSensitivity,
+        is WheelCommand.SetPedalHorizontal,
+        is WheelCommand.SetRideMode,
+        is WheelCommand.UnlockWithPin,
+        -> DangerTier.CRITICAL
+        is WheelCommand.SetHeadlight,
+        is WheelCommand.SetLedStrip,
+        is WheelCommand.SetDecorativeLights,
+        WheelCommand.Beep,
+        WheelCommand.Horn,
+        is WheelCommand.SetVolume,
+        is WheelCommand.PlaySound,
+        -> DangerTier.BENIGN
+    }
+
+/**
  * Result of dispatching a [WheelCommand].
  *
  * A [Success] indicates that the command was serialised and handed
@@ -138,8 +189,18 @@ sealed class WheelCommand {
 sealed class CommandOutcome {
     data object Success : CommandOutcome()
 
-    /** The current family does not implement this command. */
+    /** The current family or model does not implement this command. */
     data class Unsupported(val command: WheelCommand) : CommandOutcome()
+
+    /**
+     * The device implements [command], but a safety or session gate refused to
+     * send it right now. [reason] is typed so UI copy is never parsed from an
+     * error string.
+     */
+    data class Blocked(
+        val command: WheelCommand,
+        val reason: BlockedReason,
+    ) : CommandOutcome()
 
     /** Parameters were out of range for the detected model. */
     data class InvalidArgument(val command: WheelCommand, val message: String) : CommandOutcome()

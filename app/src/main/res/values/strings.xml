@@ -456,6 +456,11 @@
     <string name="command_failed_invalid">Command rejected: %1$s</string>
     <string name="command_failed_transport">Command did not reach the wheel.</string>
     <string name="command_failed_not_connected">Not connected.</string>
+    <string name="command_blocked_moving">Stop first — vehicle must be at zero speed.</string>
+    <string name="command_blocked_stale">Waiting for fresh speed telemetry before running this command.</string>
+    <string name="command_blocked_not_stationary">Hold stationary until zero speed is confirmed.</string>
+    <string name="command_blocked_forbidden">This command is disabled for rider safety.</string>
+    <string name="command_blocked_registration">Complete vehicle registration first.</string>
     <string name="scanner_saved_vehicles">Saved vehicles</string>
     <string name="scanner_saved_vehicles_empty">No saved vehicles yet. Select a device to save it.</string>
     <string name="scanner_vehicle_edit_title">Edit vehicle</string>

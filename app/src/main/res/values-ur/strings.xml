@@ -413,4 +413,9 @@
     <string name="command_failed_invalid">کمانڈ مسترد: %1$s</string>
     <string name="command_failed_transport">کمانڈ وہیل تک نہیں پہنچی۔</string>
     <string name="command_failed_not_connected">منسلک نہیں</string>
+    <string name="command_blocked_moving">پہلے رکیں — گاڑی صفر رفتار (کھڑا) حالت میں ہونی چاہیے۔</string>
+    <string name="command_blocked_stale">یہ کمانڈ چلانے سے پہلے تازہ رفتار ٹیلی میٹری کا انتظار ہے۔</string>
+    <string name="command_blocked_not_stationary">صفر رفتار (کھڑا) کی تصدیق ہونے تک رکے رہیں۔</string>
+    <string name="command_blocked_forbidden">سوار کی حفاظت کے لیے یہ کمانڈ بند ہے۔</string>
+    <string name="command_blocked_registration">پہلے گاڑی کی رجسٹریشن مکمل کریں۔</string>
 </resources>
