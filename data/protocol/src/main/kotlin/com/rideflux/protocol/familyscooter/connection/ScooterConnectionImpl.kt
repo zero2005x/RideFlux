@@ -1,11 +1,13 @@
 package com.rideflux.protocol.familyscooter.connection
 
+import com.rideflux.domain.command.BlockedReason
 import com.rideflux.domain.command.CommandOutcome
 import com.rideflux.domain.command.WheelCommand
 import com.rideflux.domain.connection.ConnectionState
 import com.rideflux.domain.connection.ScooterConnection
 import com.rideflux.domain.connection.ScooterHandshakeState
 import com.rideflux.domain.device.ScooterDevice
+import com.rideflux.domain.safety.DangerTier
 import com.rideflux.domain.safety.MotionInterlock
 import com.rideflux.domain.telemetry.ScooterTelemetry
 import com.rideflux.domain.transport.BleTransport
@@ -211,16 +213,31 @@ class ScooterConnectionImpl(
     /** All other retail write opcodes, including 0x78/0x79 and firmware, are barred. */
     suspend fun control(register: Int): CommandOutcome {
         val command = WheelCommand.Raw(byteArrayOf(register.toByte()))
+        val tier = NinebotRetailCodec.controlTier(register)
+        if (_state.value == ConnectionState.ScooterHandshaking &&
+            tier != DangerTier.FORBIDDEN &&
+            lockProfileVerified
+        ) {
+            return CommandOutcome.Blocked(command, BlockedReason.RegistrationRequired)
+        }
         if (_state.value != ConnectionState.Ready) return CommandOutcome.TransportError(command, null)
+        if (tier == DangerTier.FORBIDDEN) return CommandOutcome.Blocked(command, BlockedReason.Forbidden)
+        if (!lockProfileVerified) return CommandOutcome.Unsupported(command)
+        interlock.blockReason(tier, clock())?.let { reason ->
+            return CommandOutcome.Blocked(command, reason)
+        }
         return try {
-            NinebotRetailCodec.requireControlAllowed(register, interlock, clock())
-            if (!lockProfileVerified) return CommandOutcome.Unsupported(command)
-            transport.write(if (register == 0x70)
-                NinebotRetailCodec.buildLockRequest(interlock, clock())
-            else NinebotRetailCodec.buildUnlockRequest(interlock, clock()))
+            transport.write(
+                if (register == 0x70) {
+                    NinebotRetailCodec.buildLockRequest(interlock, clock())
+                } else {
+                    NinebotRetailCodec.buildUnlockRequest(interlock, clock())
+                },
+            )
             CommandOutcome.Success // BLE transport write completed; device state is not inferred.
-        } catch (denied: SecurityException) {
-            CommandOutcome.InvalidArgument(command, denied.message ?: "Vehicle speed unverified")
+        } catch (_: SecurityException) {
+            val reason = interlock.blockReason(tier, clock()) ?: BlockedReason.NotStationaryConfirmed
+            CommandOutcome.Blocked(command, reason)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: Exception) {

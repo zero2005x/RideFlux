@@ -416,4 +416,9 @@
     <string name="command_failed_invalid">Команду відхилено: %1$s</string>
     <string name="command_failed_transport">Команда не дійшла до колеса.</string>
     <string name="command_failed_not_connected">Немає підключення.</string>
+    <string name="command_blocked_moving">Спочатку зупиніться — потрібна нульова швидкість (стоїть).</string>
+    <string name="command_blocked_stale">Очікування свіжої телеметрії швидкості перед виконанням команди.</string>
+    <string name="command_blocked_not_stationary">Залишайтеся на місці, доки нульова швидкість (стоїть) не підтвердиться.</string>
+    <string name="command_blocked_forbidden">Цю команду вимкнено задля безпеки райдера.</string>
+    <string name="command_blocked_registration">Спочатку завершіть реєстрацію транспортного засобу.</string>
 </resources>

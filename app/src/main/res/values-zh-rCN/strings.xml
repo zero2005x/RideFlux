@@ -410,4 +410,9 @@
     <string name="command_failed_invalid">命令被拒绝：%1$s</string>
     <string name="command_failed_transport">命令未到达车辆。</string>
     <string name="command_failed_not_connected">未连接</string>
+    <string name="command_blocked_moving">请先停车——车辆必须处于零速（静止）状态。</string>
+    <string name="command_blocked_stale">执行此命令前需要最新的速度遥测数据。</string>
+    <string name="command_blocked_not_stationary">请保持静止直到确认零速（静止）状态。</string>
+    <string name="command_blocked_forbidden">为确保骑行安全，此命令已停用。</string>
+    <string name="command_blocked_registration">请先完成车辆注册。</string>
 </resources>

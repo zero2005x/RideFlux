@@ -7,14 +7,17 @@ package com.rideflux.data.ble
 
 import com.rideflux.domain.codec.DecodeEvent
 import com.rideflux.domain.codec.WheelCodec
+import com.rideflux.domain.command.BlockedReason
 import com.rideflux.domain.command.CommandOutcome
 import com.rideflux.domain.command.WheelCommand
+import com.rideflux.domain.command.dangerTier
 import com.rideflux.domain.command.supports
 import com.rideflux.domain.connection.ConnectionState
 import com.rideflux.domain.connection.WheelConnection
 import com.rideflux.domain.connection.WheelSessionSnapshot
 import com.rideflux.domain.safety.DangerTier
 import com.rideflux.domain.safety.MotionInterlock
+import com.rideflux.domain.safety.MotionState
 import com.rideflux.domain.telemetry.WheelAlert
 import com.rideflux.domain.telemetry.WheelTelemetry
 import com.rideflux.domain.telemetry.WheelTelemetryMerge
@@ -605,37 +608,24 @@ class WheelConnectionImpl(
 
     // ---- Commands ------------------------------------------------------
 
+    /** Exposes the interlock's current state to `:data:ble` tests. */
+    internal fun currentMotionState(): MotionState = motionInterlock.state(clock())
+
     override suspend fun dispatch(command: WheelCommand): CommandOutcome {
-        val tier = when (command) {
-            is WheelCommand.Raw -> DangerTier.FORBIDDEN
-            // Remote power-off stays available, but only after three fresh stationary frames;
-            // the UI adds its own confirmation dialog.
-            is WheelCommand.PowerOff, is WheelCommand.Calibrate, is WheelCommand.SetMaxSpeedKmh,
-            is WheelCommand.SetTiltbackKmh, is WheelCommand.SetPedalSensitivity,
-            is WheelCommand.SetPedalHorizontal, is WheelCommand.SetRideMode,
-            is WheelCommand.UnlockWithPin -> DangerTier.CRITICAL
-            else -> DangerTier.BENIGN
-        }
-        try {
-            motionInterlock.requireAllowed(tier, clock())
-        } catch (e: SecurityException) {
-            return CommandOutcome.InvalidArgument(command, e.message ?: "Safety interlock rejected command")
+        val tier = command.dangerTier
+        if (tier == DangerTier.FORBIDDEN) {
+            return CommandOutcome.Blocked(command, BlockedReason.Forbidden)
         }
 
         // Final-binding gate: the session binding is published atomically
         // after the discovery resolution produced the real codec. Before that
         // point (and after close) there is no codec to encode with, so a
-        // command must stay unavailable and produce **zero** transport writes
-        // — the provisional codec from the constructor must never reach the
-        // wire for a family discovery has already contradicted.
+        // command must stay unavailable and produce **zero** transport writes.
         val bound = binding ?: return CommandOutcome.Unsupported(command)
         if (!isLive(bound)) return CommandOutcome.Unsupported(command)
 
-        // Capability gate. Before identification the matrix is unknown and
-        // the codec remains the authority (some families accept a command
-        // during their handshake). Once identification has published a
-        // matrix, a command whose flag is false must not reach the encoder:
-        // this is the second line of defence behind the UI and the codec.
+        // Support is decided before the motion interlock so a rider is never
+        // told to stop for a command the connected device does not implement.
         _capabilities.value?.let { capabilities ->
             if (!capabilities.supports(command)) {
                 return CommandOutcome.Unsupported(command)
@@ -656,13 +646,15 @@ class WheelConnectionImpl(
             return CommandOutcome.Unsupported(command)
         }
 
+        motionInterlock.blockReason(tier, clock())?.let { reason ->
+            return CommandOutcome.Blocked(command, reason)
+        }
+
         return try {
             for (frame in frames) {
                 // Recheck immediately before each physical write, including multi-frame commands.
-                try {
-                    motionInterlock.requireAllowed(tier, clock())
-                } catch (e: SecurityException) {
-                    return CommandOutcome.InvalidArgument(command, e.message ?: "Safety interlock rejected command")
+                motionInterlock.blockReason(tier, clock())?.let { reason ->
+                    return CommandOutcome.Blocked(command, reason)
                 }
                 // The session may have been closed while earlier frames were
                 // being written; stop instead of finishing the sequence on a

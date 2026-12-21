@@ -1,6 +1,8 @@
 package com.rideflux.protocol.familyscooter
 
+import com.rideflux.domain.command.BlockedReason
 import com.rideflux.domain.command.CommandOutcome
+import com.rideflux.domain.command.WheelCommand
 import com.rideflux.domain.connection.ConnectionState
 import com.rideflux.domain.connection.ConnectionState.Failed.Reason
 import com.rideflux.domain.device.ScooterDevice
@@ -139,15 +141,32 @@ class ScooterConnectionImplEdgeTest {
         assertNull(connection.telemetry.value?.batteryPercent)
     }
 
-    @Test fun `controls refuse forbidden registers and report an unverified lock profile`() = runTest {
+    @Test fun `controls refuse forbidden registers and report an unverified lock profile even while moving`() = runTest {
         val transport = Transport()
-        val connection = ready(transport)
-        assertTrue(connection.control(0x78) is CommandOutcome.InvalidArgument)
-        repeat(3) { transport.emit(reply(0x01)); runCurrent() }
+        var speed = 0f
+        val connection = ready(transport, lockVerified = false, speed = { speed })
+        speed = 14f
+        transport.emit(reply(0x01)); runCurrent()
+        assertEquals(
+            CommandOutcome.Blocked(WheelCommand.Raw(byteArrayOf(0x78)), BlockedReason.Forbidden),
+            connection.control(0x78),
+        )
         assertTrue(connection.lock() is CommandOutcome.Unsupported)
         assertTrue(connection.unlock() is CommandOutcome.Unsupported)
         connection.close()
         assertTrue(connection.lock() is CommandOutcome.TransportError)
+    }
+
+    @Test fun `verified lock profile during handshake reports RegistrationRequired`() = runTest {
+        val transport = Transport()
+        val connection = connection(transport, lockVerified = true)
+        connection.start(); runCurrent()
+        assertEquals(ConnectionState.ScooterHandshaking, connection.state.value)
+        assertEquals(
+            CommandOutcome.Blocked(WheelCommand.Raw(byteArrayOf(0x70)), BlockedReason.RegistrationRequired),
+            connection.lock(),
+        )
+        connection.close()
     }
 
     @Test fun `a failing lock write is a transport error`() = runTest {

@@ -1,6 +1,8 @@
 package com.rideflux.protocol.familyscooter
 
+import com.rideflux.domain.command.BlockedReason
 import com.rideflux.domain.command.CommandOutcome
+import com.rideflux.domain.command.WheelCommand
 import com.rideflux.domain.connection.ConnectionState
 import com.rideflux.domain.connection.ScooterHandshakeState
 import com.rideflux.domain.device.ScooterDevice
@@ -77,7 +79,10 @@ class ScooterConnectionImplTest {
         assertEquals(0f, connection.telemetry.value?.speedKmh)
         speed = 15f
         ble.emit(reply(0xb0, argument = 4, payload = block, source = 0x23)); runCurrent()
-        assertTrue(connection.lock() is CommandOutcome.InvalidArgument)
+        assertEquals(
+            CommandOutcome.Blocked(WheelCommand.Raw(byteArrayOf(0x70)), BlockedReason.Moving),
+            connection.lock(),
+        )
         speed = 0f
         repeat(3) {
             ble.emit(reply(0xb0, argument = 4, payload = block, source = 0x23)); runCurrent()
@@ -86,8 +91,14 @@ class ScooterConnectionImplTest {
         assertArrayEquals(NinebotRetailCodec.buildLockRequest(gate, testScheduler.currentTime), ble.writes.last())
         assertEquals(CommandOutcome.Success, connection.unlock())
         assertArrayEquals(NinebotRetailCodec.buildUnlockRequest(gate, testScheduler.currentTime), ble.writes.last())
-        assertTrue(connection.control(0x78) is CommandOutcome.InvalidArgument)
-        assertTrue(connection.control(0x79) is CommandOutcome.InvalidArgument)
+        assertEquals(
+            CommandOutcome.Blocked(WheelCommand.Raw(byteArrayOf(0x78)), BlockedReason.Forbidden),
+            connection.control(0x78),
+        )
+        assertEquals(
+            CommandOutcome.Blocked(WheelCommand.Raw(byteArrayOf(0x79)), BlockedReason.Forbidden),
+            connection.control(0x79),
+        )
         advanceTimeBy(1_001)
         runCurrent()
         assertTrue(ble.writes.count { NinebotRetailCodec.decodeFrame(it)?.command == 0x01 } >= 2)
@@ -168,7 +179,10 @@ class ScooterConnectionImplTest {
         val writeCount = ble.writes.size
         ble.emit(b0(0xff3e)); runCurrent()
         assertNull(connection.telemetry.value?.speedKmh)
-        assertTrue(connection.unlock() is CommandOutcome.InvalidArgument)
+        assertEquals(
+            CommandOutcome.Blocked(WheelCommand.Raw(byteArrayOf(0x71)), BlockedReason.NotStationaryConfirmed),
+            connection.unlock(),
+        )
         assertEquals(writeCount, ble.writes.size)
         connection.close()
     }

@@ -6,8 +6,10 @@ package com.rideflux.data.ble
 
 import com.rideflux.domain.codec.DecodeEvent
 import com.rideflux.domain.codec.WheelCodec
+import com.rideflux.domain.command.BlockedReason
 import com.rideflux.domain.command.CommandOutcome
 import com.rideflux.domain.command.WheelCommand
+import com.rideflux.domain.safety.MotionState
 import com.rideflux.protocol.familyg.BegodeWheelCodec
 import com.rideflux.protocol.familyi2.InmotionI2CommandBuilder
 import com.rideflux.protocol.familyi2.InmotionI2WheelCodec
@@ -50,13 +52,18 @@ class RetainedSpeedInterlockTest {
             testScope.runCurrent()
         }
 
-        suspend fun assertBlocked(command: WheelCommand, atMillis: Long) {
+        suspend fun assertBlocked(
+            command: WheelCommand,
+            atMillis: Long,
+            expectedReason: BlockedReason = BlockedReason.NotStationaryConfirmed,
+        ) {
             now = atMillis
             val before = transport.writes.size
             val outcome = connection.dispatch(command)
-            assertTrue(
-                "expected the interlock to refuse $command, got $outcome",
-                outcome is CommandOutcome.InvalidArgument,
+            assertEquals(
+                "expected the interlock to refuse $command with $expectedReason, got $outcome",
+                CommandOutcome.Blocked(command, expectedReason),
+                outcome,
             )
             assertEquals("no bytes may reach the wheel", before, transport.writes.size)
         }
@@ -133,7 +140,7 @@ class RetainedSpeedInterlockTest {
         rig.feed(begodeSettings, 2_000)
         rig.feed(begodeSettings, 3_000)
         // The last real speed sample is 2.9 s old, past the 1.5 s window.
-        rig.assertBlocked(WheelCommand.Calibrate, 3_100)
+        rig.assertBlocked(WheelCommand.Calibrate, 3_100, BlockedReason.TelemetryStale)
     }
 
     // ---- KingSong --------------------------------------------------------
@@ -266,10 +273,11 @@ class RetainedSpeedInterlockTest {
     }
 
     /**
-     * V11Y is read-only (no closed write contract), so no command can succeed.
-     * The interlock runs before the capability gate: [CommandOutcome.Unsupported]
-     * therefore means the interlock accepted three fresh stationary samples,
-     * and [CommandOutcome.InvalidArgument] means it refused.
+     * V11Y is read-only (no closed write contract), so under support-first
+     * ordering every command returns [CommandOutcome.Unsupported] regardless
+     * of motion — a rider is never told to stop for an unsupported command.
+     * The V11Y speed offset (0x08 vs 0x06 charge current) and record-length
+     * guard are verified directly against [WheelConnectionImpl.currentMotionState].
      */
     @Test fun `v11y control - three stationary records satisfy the interlock while charging`() = runTest {
         // A non-zero charge current at 0x06 must not be read as speed.
@@ -282,13 +290,14 @@ class RetainedSpeedInterlockTest {
         rig.feed(parked, 100)
         rig.feed(parked, 200)
         now = 300
+        assertEquals(MotionState.STATIONARY_CONFIRMED, rig.connection.currentMotionState())
         val before = rig.transport.writes.size
         val outcome = rig.connection.dispatch(WheelCommand.SetPedalSensitivity(50))
         assertEquals(CommandOutcome.Unsupported(WheelCommand.SetPedalSensitivity(50)), outcome)
         assertEquals("a read-only model writes nothing", before, rig.transport.writes.size)
     }
 
-    @Test fun `v11y speed at the vendor offset keeps critical commands blocked`() = runTest {
+    @Test fun `v11y speed at the vendor offset marks motion while read-only command stays unsupported`() = runTest {
         // 25.30 km/h at 0x08; the charge-current word at 0x06 reads zero.
         val moving = v11yRealtime(speedHundredths = 2_530, chargeCurrentHundredths = 0)
         val rig = Rig(inmotion(), this)
@@ -297,7 +306,12 @@ class RetainedSpeedInterlockTest {
         rig.feed(moving, 0)
         rig.feed(moving, 100)
         rig.feed(moving, 200)
-        rig.assertBlocked(WheelCommand.SetPedalSensitivity(50), 300)
+        now = 300
+        assertEquals(MotionState.MOVING, rig.connection.currentMotionState())
+        val before = rig.transport.writes.size
+        val outcome = rig.connection.dispatch(WheelCommand.SetPedalSensitivity(50))
+        assertEquals(CommandOutcome.Unsupported(WheelCommand.SetPedalSensitivity(50)), outcome)
+        assertEquals("a read-only model writes nothing", before, rig.transport.writes.size)
     }
 
     @Test fun `v11y short records do not count as stationary samples`() = runTest {
@@ -310,7 +324,8 @@ class RetainedSpeedInterlockTest {
         rig.feed(parked, 0)
         rig.feed(short, 100)
         rig.feed(short, 200)
-        rig.assertBlocked(WheelCommand.SetPedalSensitivity(50), 300)
+        now = 300
+        assertEquals(MotionState.UNKNOWN, rig.connection.currentMotionState())
     }
 
     private fun hex(s: String): ByteArray =

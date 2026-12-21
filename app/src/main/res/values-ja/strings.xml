@@ -410,4 +410,9 @@
     <string name="command_failed_invalid">コマンドが拒否されました: %1$s</string>
     <string name="command_failed_transport">コマンドがホイールに届きませんでした。</string>
     <string name="command_failed_not_connected">未接続</string>
+    <string name="command_blocked_moving">先に停止してください — 車両は速度ゼロ（停止）である必要があります。</string>
+    <string name="command_blocked_stale">このコマンドを実行する前に最新の速度テレメトリを待っています。</string>
+    <string name="command_blocked_not_stationary">速度ゼロ（停止）が確認されるまで静止してください。</string>
+    <string name="command_blocked_forbidden">ライダーの安全のため、このコマンドは無効化されています。</string>
+    <string name="command_blocked_registration">先に車両の登録を完了してください。</string>
 </resources>

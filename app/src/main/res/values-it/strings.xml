@@ -414,4 +414,9 @@
     <string name="command_failed_invalid">Comando rifiutato: %1$s</string>
     <string name="command_failed_transport">Il comando non ha raggiunto la ruota.</string>
     <string name="command_failed_not_connected">Non connesso.</string>
+    <string name="command_blocked_moving">Fermati prima — il veicolo deve essere a velocità zero (fermo).</string>
+    <string name="command_blocked_stale">In attesa di telemetria della velocità aggiornata prima di eseguire questo comando.</string>
+    <string name="command_blocked_not_stationary">Rimani fermo finché la velocità zero (fermo) non è confermata.</string>
+    <string name="command_blocked_forbidden">Questo comando è disattivato per la sicurezza del pilota.</string>
+    <string name="command_blocked_registration">Completa prima la registrazione del veicolo.</string>
 </resources>

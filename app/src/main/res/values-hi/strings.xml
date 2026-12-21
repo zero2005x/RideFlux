@@ -412,4 +412,9 @@
     <string name="command_failed_invalid">कमांड अस्वीकृत: %1$s</string>
     <string name="command_failed_transport">कमांड व्हील तक नहीं पहुँचा।</string>
     <string name="command_failed_not_connected">कनेक्ट नहीं है</string>
+    <string name="command_blocked_moving">पहले रुकें — वाहन शून्य गति (स्थिर) पर होना चाहिए।</string>
+    <string name="command_blocked_stale">यह कमांड चलाने से पहले ताज़ा गति टेलीमेट्री की प्रतीक्षा है।</string>
+    <string name="command_blocked_not_stationary">शून्य गति (स्थिर) की पुष्टि होने तक वाहन को स्थिर रखें।</string>
+    <string name="command_blocked_forbidden">राइडर सुरक्षा के लिए यह कमांड बंद है।</string>
+    <string name="command_blocked_registration">पहले वाहन पंजीकरण पूरा करें।</string>
 </resources>
