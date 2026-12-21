@@ -477,7 +477,7 @@ class DashboardViewModel @Inject constructor(
             }
             if (conn is PlevConnectionHandle.Scooter) {
                 var countdownJob: Job? = null
-                conn.connection.handshakeState.onEach { state ->
+                conn.scooter.handshakeState.onEach { state ->
                     if (state == ScooterHandshakeState.WAITING_FOR_USER_CONFIRMATION) {
                         countdownJob?.cancel()
                         handshakeCountdown.value = 20
@@ -487,13 +487,13 @@ class DashboardViewModel @Inject constructor(
                                 handshakeCountdown.value = 19 - it
                             }
                         }
-                    } else if (conn.connection.registrationState.value != MiRegistrationState.WAITING_FOR_POWER_BUTTON) {
+                    } else if (conn.scooter.registrationState.value != MiRegistrationState.WAITING_FOR_POWER_BUTTON) {
                         countdownJob?.cancel()
                         handshakeCountdown.value = null
                     }
                 }.launchIn(viewModelScope)
 
-                conn.connection.registrationState.onEach { regState ->
+                conn.scooter.registrationState.onEach { regState ->
                     if (regState == MiRegistrationState.WAITING_FOR_POWER_BUTTON) {
                         countdownJob?.cancel()
                         handshakeCountdown.value = 30
@@ -503,14 +503,14 @@ class DashboardViewModel @Inject constructor(
                                 handshakeCountdown.value = 29 - it
                             }
                         }
-                    } else if (conn.connection.handshakeState.value != ScooterHandshakeState.WAITING_FOR_USER_CONFIRMATION) {
+                    } else if (conn.scooter.handshakeState.value != ScooterHandshakeState.WAITING_FOR_USER_CONFIRMATION) {
                         countdownJob?.cancel()
                         handshakeCountdown.value = null
                     }
                 }.launchIn(viewModelScope)
                 return@launch
             }
-            val wheel = (conn as PlevConnectionHandle.Wheel).connection
+            val wheel = (conn as PlevConnectionHandle.Wheel).wheel
             activeWheel = wheel
             // Persist only evidence-backed session identity. The alias,
             // per-vehicle thresholds, calibration and notes are preserved by
@@ -636,21 +636,21 @@ class DashboardViewModel @Inject constructor(
      */
     suspend fun dispatch(command: WheelCommand): CommandOutcome {
         val conn = connectionAsync.await()
-        return if (conn is PlevConnectionHandle.Wheel) conn.connection.dispatch(command)
+        return if (conn is PlevConnectionHandle.Wheel) conn.wheel.dispatch(command)
         else CommandOutcome.Unsupported(command)
     }
 
     fun onLockClicked() {
         viewModelScope.launch {
             val scooter = connectionAsync.await() as? PlevConnectionHandle.Scooter ?: return@launch
-            scooter.connection.lock()
+            scooter.scooter.lock()
         }
     }
 
     fun onUnlockClicked() {
         viewModelScope.launch {
             val scooter = connectionAsync.await() as? PlevConnectionHandle.Scooter ?: return@launch
-            scooter.connection.unlock()
+            scooter.scooter.unlock()
         }
     }
 
@@ -658,10 +658,10 @@ class DashboardViewModel @Inject constructor(
         viewModelScope.launch {
             val scooter = connectionAsync.await() as? PlevConnectionHandle.Scooter ?: return@launch
             if (confirmed) {
-                scooter.connection.registerAfterUserConfirmation(true)
+                scooter.scooter.registerAfterUserConfirmation(true)
             } else {
-                scooter.connection.registerAfterUserConfirmation(false)
-                scooter.connection.close()
+                scooter.scooter.registerAfterUserConfirmation(false)
+                scooter.scooter.close()
             }
         }
     }
@@ -976,7 +976,7 @@ class DashboardViewModel @Inject constructor(
 
     private fun combineDashboardFlows(handle: PlevConnectionHandle): kotlinx.coroutines.flow.Flow<DashboardUiState> {
         if (handle is PlevConnectionHandle.Scooter) {
-            val scooter = handle.connection
+            val scooter = handle.scooter
             val pairingFlow = kotlinx.coroutines.flow.combine(
                 scooter.handshakeState,
                 scooter.registrationState,
@@ -1002,7 +1002,7 @@ class DashboardViewModel @Inject constructor(
                 )
             }
         }
-        val conn = (handle as PlevConnectionHandle.Wheel).connection
+        val conn = (handle as PlevConnectionHandle.Wheel).wheel
         return with(conn) {
             // Keep each combine at or below the five-flow arity limit while
             // still reading the consolidated telemetry snapshot once.
