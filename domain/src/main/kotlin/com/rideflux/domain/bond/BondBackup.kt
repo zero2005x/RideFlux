@@ -11,6 +11,36 @@ interface BondStore {
     suspend fun put(entry: BondEntry)
 
     suspend fun remove(mac: String): Boolean
+
+    companion object {
+        /** No-op empty store for tests and callers that do not hold pairing keys. */
+        fun empty(): BondStore = object : BondStore {
+            override suspend fun list(): List<BondEntry> = emptyList()
+            override suspend fun put(entry: BondEntry) = Unit
+            override suspend fun remove(mac: String): Boolean = false
+        }
+    }
+}
+
+/**
+ * True when [this] store holds a pairing credential for [address].
+ *
+ * Returns `false` if [address] is not a standard 6-byte Bluetooth MAC or if
+ * the store cannot be read; every inspected [BondEntry] secret is wiped before
+ * returning.
+ */
+suspend fun BondStore.hasCredentialFor(address: String): Boolean {
+    val normalized = runCatching { BondEntry.normalizeMac(address) }.getOrNull() ?: return false
+    val entries = try {
+        list()
+    } catch (_: BondStoreUnreadableException) {
+        return false
+    }
+    return try {
+        entries.any { it.mac == normalized }
+    } finally {
+        entries.forEach(BondEntry::wipe)
+    }
 }
 
 /** The stored bonds cannot be read, for example because the Keystore key is gone. */

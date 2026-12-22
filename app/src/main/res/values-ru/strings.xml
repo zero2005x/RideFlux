@@ -416,4 +416,8 @@
     <string name="command_failed_invalid">Команда отклонена: %1$s</string>
     <string name="command_failed_transport">Команда не дошла до колеса.</string>
     <string name="command_failed_not_connected">Нет подключения.</string>
+    <string name="scanner_vehicle_pin">Закрепить транспорт</string>
+    <string name="scanner_vehicle_unpin">Открепить транспорт</string>
+    <string name="scanner_vehicle_needs_repairing">Требуется повторное сопряжение</string>
+    <string name="scanner_saved_vehicles_full_pinned">Все %1$d сохранённых ячеек закреплены. Сначала открепите или удалите устройство.</string>
 </resources>

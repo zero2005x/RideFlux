@@ -153,6 +153,39 @@ class ScannerViewModelGarageTest {
         assertEquals("advertised name", store.profile("AA:BB:CC:DD:EE:11")!!.displayName)
     }
 
+    @Test
+    fun `pinning survives viewModel recreation and an all-pinned garage explains the refusal`() = runBlocking {
+        val initial = (1..32).map { i ->
+            com.rideflux.domain.garage.vehicleProfile(
+                address = "AA:BB:CC:DD:20:%02X".format(i),
+                category = PlevCategory.WHEEL,
+                family = WheelFamily.G,
+                displayName = "Pinned $i",
+                pinned = true,
+            )
+        }
+        val store = InMemoryVehicleProfileStore(initial)
+        val viewModel = ScannerViewModel(NoWheels, NoScooters, store)
+
+        viewModel.recordSelection(
+            ScannerSelection.Scanned(DiscoveredWheel("AA:BB:CC:DD:21:01", "Overflow", -50, WheelFamily.G)),
+        )
+        await("all-pinned refusal") { viewModel.uiState.value.allPinnedRefusalLimit }
+        assertEquals(32, viewModel.uiState.value.allPinnedRefusalLimit)
+        assertNull("no pinned entry may be dropped", store.profile("AA:BB:CC:DD:21:01"))
+
+        // Unpinning one vehicle clears the refusal and allows the new selection to evict it.
+        viewModel.setVehiclePinned("AA:BB:CC:DD:20:01", false)
+        await("unpinned") { store.profile("AA:BB:CC:DD:20:01")?.takeIf { !it.pinned } }
+        assertNull(viewModel.uiState.value.allPinnedRefusalLimit)
+
+        viewModel.recordSelection(
+            ScannerSelection.Scanned(DiscoveredWheel("AA:BB:CC:DD:21:01", "Overflow", -50, WheelFamily.G)),
+        )
+        await("accepted after unpin") { store.profile("AA:BB:CC:DD:21:01") }
+        assertNull(store.profile("AA:BB:CC:DD:20:01"))
+    }
+
     private suspend fun <T : Any> await(what: String, probe: suspend () -> T?): T {
         val deadline = System.currentTimeMillis() + 5_000L
         while (System.currentTimeMillis() < deadline) {

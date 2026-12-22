@@ -412,4 +412,8 @@
     <string name="command_failed_invalid">Perintah ditolak: %1$s</string>
     <string name="command_failed_transport">Perintah tidak sampai ke roda.</string>
     <string name="command_failed_not_connected">Tidak terhubung</string>
+    <string name="scanner_vehicle_pin">Sematkan kendaraan</string>
+    <string name="scanner_vehicle_unpin">Lepas sematan kendaraan</string>
+    <string name="scanner_vehicle_needs_repairing">Perlu dipasangkan ulang</string>
+    <string name="scanner_saved_vehicles_full_pinned">Semua %1$d slot tersimpan disematkan. Lepas sematan atau hapus kendaraan terlebih dahulu.</string>
 </resources>

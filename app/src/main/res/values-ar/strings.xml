@@ -421,4 +421,8 @@
     <string name="command_failed_invalid">تم رفض الأمر: %1$s</string>
     <string name="command_failed_transport">لم يصل الأمر إلى العجلة.</string>
     <string name="command_failed_not_connected">غير متصل</string>
+    <string name="scanner_vehicle_pin">تثبيت المركبة</string>
+    <string name="scanner_vehicle_unpin">إلغاء تثبيت المركبة</string>
+    <string name="scanner_vehicle_needs_repairing">يتطلب إعادة الإقران</string>
+    <string name="scanner_saved_vehicles_full_pinned">جميع الخانات المحفوظة البالغ عددها %1$d مثبتة. ألغ تثبيت مركبة أو أزلها أولاً.</string>
 </resources>

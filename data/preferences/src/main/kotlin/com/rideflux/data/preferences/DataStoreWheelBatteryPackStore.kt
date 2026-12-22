@@ -56,6 +56,21 @@ class DataStoreWheelBatteryPackStore internal constructor(
         }
     }
 
+    override suspend fun moveSeriesCells(fromAddress: String, toAddress: String) {
+        val fromKey = WheelBatteryPackStore.key(fromAddress)
+        val toKey = WheelBatteryPackStore.key(toAddress)
+        if (fromKey.isEmpty() || toKey.isEmpty() || fromKey == toKey) return
+        dataStore.edit { preferences ->
+            val sourcePref = intPreferencesKey(PREFIX + fromKey)
+            val targetPref = intPreferencesKey(PREFIX + toKey)
+            val cells = preferences[sourcePref]
+                ?.takeIf { it in WheelBatteryPackStore.SUPPORTED_SERIES_CELLS }
+                ?: return@edit
+            preferences[targetPref] = cells
+            preferences.remove(sourcePref)
+        }
+    }
+
     /** Stored values outside the supported sizes are dropped rather than trusted. */
     private fun toMap(preferences: Preferences): Map<String, Int> =
         preferences.asMap().mapNotNull { (key, value) ->

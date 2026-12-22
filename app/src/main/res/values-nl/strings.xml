@@ -412,4 +412,8 @@
     <string name="command_failed_invalid">Opdracht geweigerd: %1$s</string>
     <string name="command_failed_transport">Opdracht heeft het wiel niet bereikt.</string>
     <string name="command_failed_not_connected">Niet verbonden.</string>
+    <string name="scanner_vehicle_pin">Voertuig vastzetten</string>
+    <string name="scanner_vehicle_unpin">Voertuig losmaken</string>
+    <string name="scanner_vehicle_needs_repairing">Opnieuw koppelen vereist</string>
+    <string name="scanner_saved_vehicles_full_pinned">Alle %1$d opgeslagen plekken zijn vastgezet. Maak eerst een voertuig los of verwijder er een.</string>
 </resources>

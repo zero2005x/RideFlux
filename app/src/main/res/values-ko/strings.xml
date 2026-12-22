@@ -410,4 +410,8 @@
     <string name="command_failed_invalid">명령이 거부되었습니다: %1$s</string>
     <string name="command_failed_transport">명령이 휠에 도달하지 못했습니다.</string>
     <string name="command_failed_not_connected">연결되지 않음</string>
+    <string name="scanner_vehicle_pin">차량 고정</string>
+    <string name="scanner_vehicle_unpin">차량 고정 해제</string>
+    <string name="scanner_vehicle_needs_repairing">재페어링 필요</string>
+    <string name="scanner_saved_vehicles_full_pinned">저장된 %1$d개 슬롯이 모두 고정되어 있습니다. 먼저 차량 고정을 해제하거나 삭제하세요.</string>
 </resources>

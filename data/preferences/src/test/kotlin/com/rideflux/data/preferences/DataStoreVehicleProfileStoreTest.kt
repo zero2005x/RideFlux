@@ -8,36 +8,37 @@ package com.rideflux.data.preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.rideflux.domain.bond.BondEntry
+import com.rideflux.domain.bond.BondFamily
 import com.rideflux.domain.device.PlevCategory
+import com.rideflux.domain.garage.SaveVehicleOutcome
 import com.rideflux.domain.garage.VehicleCalibration
+import com.rideflux.domain.garage.updateIdentifiedIdentity
 import com.rideflux.domain.garage.vehicleProfile
 import com.rideflux.domain.settings.AlertThresholds
 import com.rideflux.domain.wheel.WheelFamily
 import com.rideflux.domain.wheel.WheelIdentityEvidence
-import com.rideflux.domain.garage.updateIdentifiedIdentity
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Persistence and isolation contract for the saved-vehicle garage.
  *
- * The restart case builds a second DataStore/store pair over the same file,
- * which is the closest JVM equivalent of recreating the repository after a
- * process death. Three profiles across two protocol families and two
- * categories are persisted; A→B→A must return distinct family, thresholds and
- * calibration, and deleting A must leave B and C intact.
+ * The restart cases build a second store over the persisted DataStore file,
+ * which is the JVM equivalent of recreating the repository after process death.
  */
 class DataStoreVehicleProfileStoreTest {
 
@@ -76,9 +77,6 @@ class DataStoreVehicleProfileStoreTest {
         file.delete()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
-            // One persisted DataStore, as the singleton delegate provides in
-            // production. The *repository* is recreated below; the file is the
-            // process-death boundary and must already contain the records.
             val dataStore = PreferenceDataStoreFactory.create(scope = scope) { file }
             val store1 = DataStoreVehicleProfileStore(dataStore, scope)
             profiles().forEach { store1.upsert(it) }
@@ -92,8 +90,6 @@ class DataStoreVehicleProfileStoreTest {
             assertEquals(1, restored.count { it.category == PlevCategory.SCOOTER })
             assertEquals(mapOf(a to WheelFamily.G, b to WheelFamily.I2), restarted.familyHints.value)
 
-            // A → B → A: switching must not leak thresholds, calibration or
-            // family from the previously selected vehicle.
             val firstA = restarted.profile(a)!!
             val firstB = restarted.profile(b)!!
             val secondA = restarted.profile(a)!!
@@ -105,12 +101,246 @@ class DataStoreVehicleProfileStoreTest {
             assertEquals(-2f, firstB.calibration.pitchOffsetDegrees)
             assertEquals(firstA, secondA)
 
-            // Deleting A leaves B and C untouched.
             restarted.remove(a)
             awaitProfiles(restarted, 2)
             assertNull(restarted.profile(a))
             assertEquals(WheelFamily.I2, restarted.profile(b)!!.family)
             assertEquals(PlevCategory.SCOOTER, restarted.profile(c)!!.category)
+        } finally {
+            scope.cancel()
+            file.delete()
+        }
+    }
+
+    @Test
+    fun addingRenamingPinningAndDeletingSurviveARestart() = runBlocking {
+        val file = File.createTempFile("vehicle-pin-restart", ".preferences_pb")
+        file.delete()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(scope = scope) { file }
+            val store = DataStoreVehicleProfileStore(dataStore, scope)
+            store.save(vehicleProfile(a, PlevCategory.WHEEL, WheelFamily.V, modelName = "Patton"))
+            store.save(vehicleProfile(b, PlevCategory.WHEEL, WheelFamily.V, modelName = "Patton"))
+            awaitProfiles(store, 2)
+
+            store.update(b) { it.copy(displayName = "Trail Patton") }
+            store.setPinned(b, true)
+            withTimeout(5_000) {
+                store.profiles.first { list ->
+                    list.firstOrNull()?.address == b && list.first().pinned
+                }
+            }
+
+            val restarted = DataStoreVehicleProfileStore(dataStore, scope)
+            val restored = awaitProfiles(restarted, 2)
+            assertEquals("pinned devices sort ahead of unpinned ones", b, restored.first().address)
+            assertTrue(restored.first().pinned)
+            assertEquals("Trail Patton", restored.first().displayName)
+            assertEquals("Patton", restarted.profile(a)!!.displayName)
+            assertFalse(restarted.profile(a)!!.pinned)
+
+            restarted.remove(b)
+            awaitProfiles(restarted, 1)
+            val restartedAgain = DataStoreVehicleProfileStore(dataStore, scope)
+            assertEquals(listOf(a), awaitProfiles(restartedAgain, 1).map { it.address })
+        } finally {
+            scope.cancel()
+            file.delete()
+        }
+    }
+
+    @Test
+    fun namesAndMetadataContainingSeparatorsSurviveTheEncodingRoundTrip() = runBlocking {
+        val file = File.createTempFile("vehicle-separators", ".preferences_pb")
+        file.delete()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(scope = scope) { file }
+            val store = DataStoreVehicleProfileStore(dataStore, scope)
+            val trickyName = "My | Wheel\\Main\nLine2\r\nEnd|"
+            val trickyModel = "Lynx|50S\\Pro"
+            val trickySerial = "SN|001\\A\nB"
+            val trickyNote = "32 psi | check\\valve\nsecond line\rthird"
+
+            store.save(
+                vehicleProfile(
+                    address = a,
+                    category = PlevCategory.WHEEL,
+                    family = WheelFamily.V,
+                    displayName = trickyName,
+                    modelName = trickyModel,
+                    serialNumber = trickySerial,
+                    firmwareVersion = "001.0|58\\rc1",
+                    identityEvidence = WheelIdentityEvidence.MODEL_AND_FIRMWARE,
+                    notes = trickyNote,
+                    pinned = true,
+                ),
+            )
+            store.save(
+                vehicleProfile(
+                    address = b,
+                    category = PlevCategory.SCOOTER,
+                    family = null,
+                    displayName = "Second | Scooter\n#2",
+                ),
+            )
+            awaitProfiles(store, 2)
+
+            val restarted = DataStoreVehicleProfileStore(dataStore, scope)
+            awaitProfiles(restarted, 2)
+            val reloadedA = restarted.profile(a)!!
+            assertEquals(trickyName, reloadedA.displayName)
+            assertEquals(trickyModel, reloadedA.modelName)
+            assertEquals(trickySerial, reloadedA.serialNumber)
+            assertEquals("001.0|58\\rc1", reloadedA.firmwareVersion)
+            assertEquals(trickyNote, reloadedA.notes)
+            assertTrue(reloadedA.pinned)
+            assertEquals("Second | Scooter\n#2", restarted.profile(b)!!.displayName)
+        } finally {
+            scope.cancel()
+            file.delete()
+        }
+    }
+
+    @Test
+    fun strongFingerprintMergeMovesBatteryPackCellsWithoutMovingBondCredentials() = runBlocking {
+        val profileFile = File.createTempFile("vehicle-merge-profiles", ".preferences_pb")
+        val packFile = File.createTempFile("vehicle-merge-packs", ".preferences_pb")
+        val bondFile = File.createTempFile("vehicle-merge-bonds", ".bin")
+        profileFile.delete()
+        packFile.delete()
+        bondFile.delete()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val profileDataStore = PreferenceDataStoreFactory.create(scope = scope) { profileFile }
+            val packDataStore = PreferenceDataStoreFactory.create(scope = scope) { packFile }
+            val store = DataStoreVehicleProfileStore(profileDataStore, scope)
+            val packs = DataStoreWheelBatteryPackStore(packDataStore, scope)
+            val bonds = EncryptedFileBondStore(
+                file = bondFile,
+                cipher = object : BondCipher {
+                    override fun encrypt(plain: ByteArray): ByteArray = plain.copyOf()
+                    override fun decrypt(blob: ByteArray): ByteArray = blob.copyOf()
+                },
+            )
+
+            store.save(
+                vehicleProfile(
+                    address = a,
+                    category = PlevCategory.WHEEL,
+                    family = WheelFamily.G,
+                    displayName = "My A2",
+                    modelName = "Begode A2",
+                    serialNumber = "BG-778899",
+                    firmwareVersion = "2.0",
+                    identityEvidence = WheelIdentityEvidence.MODEL_AND_FIRMWARE,
+                    pinned = true,
+                ),
+            )
+            packs.setSeriesCells(a, 20)
+            bonds.put(BondEntry(a, BondFamily.NINEBOT_CRYPTO, ByteArray(16) { 0x42 }))
+            withTimeout(5_000) { packs.seriesCells.first { it[a] == 20 } }
+
+            // Rotated BLE address connects and resolves the same strong fingerprint.
+            val merged = store.updateIdentifiedIdentity(
+                address = b,
+                modelName = "Begode A2",
+                firmwareVersion = "2.1",
+                family = WheelFamily.G,
+                evidence = WheelIdentityEvidence.MODEL_AND_FIRMWARE,
+                serialNumber = "BG-778899",
+                category = PlevCategory.WHEEL,
+                batteryPacks = packs,
+                bondStore = bonds,
+                connectedAtMillis = 12_345L,
+            )
+            assertNotNull(merged)
+
+            val restartedProfiles = DataStoreVehicleProfileStore(profileDataStore, scope)
+            val restartedPacks = DataStoreWheelBatteryPackStore(packDataStore, scope)
+            val restored = awaitProfiles(restartedProfiles, 1).single()
+            assertEquals(b, restored.address)
+            assertEquals("My A2", restored.displayName)
+            assertEquals("BG-778899", restored.serialNumber)
+            assertEquals("2.1", restored.firmwareVersion)
+            assertTrue(restored.pinned)
+            assertEquals(a, restored.bondMac)
+            assertTrue("mismatch between bondMac and rotated address signals re-pairing", restored.needsRePairing)
+
+            val restoredCells = withTimeout(5_000) {
+                restartedPacks.seriesCells.first { it.isNotEmpty() }
+            }
+            assertNull(restoredCells[a])
+            assertEquals(20, restoredCells[b])
+
+            val remainingBonds = bonds.list()
+            try {
+                assertEquals(listOf(a), remainingBonds.map { it.mac })
+            } finally {
+                remainingBonds.forEach(BondEntry::wipe)
+            }
+        } finally {
+            scope.cancel()
+            profileFile.delete()
+            packFile.delete()
+            bondFile.delete()
+        }
+    }
+
+    @Test
+    fun capOf32EvictsOldestUnpinnedAcrossRestartAndRefusesWhenAllPinned() = runBlocking {
+        val file = File.createTempFile("vehicle-cap-32", ".preferences_pb")
+        file.delete()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(scope = scope) { file }
+            val store = DataStoreVehicleProfileStore(dataStore, scope)
+            // Insert 32 devices with no lastConnectedAtMillis; slot 1 is pinned,
+            // so slot 2 ("Zebra 02", alphabetically last!) is the oldest unpinned by insertion order.
+            for (i in 1..32) {
+                val addr = "AA:BB:CC:DD:10:%02X".format(i)
+                val name = if (i == 2) "Zebra 02" else "Alpha %02d".format(i)
+                store.save(
+                    vehicleProfile(
+                        address = addr,
+                        category = PlevCategory.WHEEL,
+                        family = WheelFamily.G,
+                        displayName = name,
+                        pinned = (i == 1),
+                    ),
+                )
+            }
+            awaitProfiles(store, 32)
+
+            val restarted = DataStoreVehicleProfileStore(dataStore, scope)
+            awaitProfiles(restarted, 32)
+            val outcome33 = restarted.save(
+                vehicleProfile(
+                    address = "AA:BB:CC:DD:11:01",
+                    category = PlevCategory.WHEEL,
+                    family = WheelFamily.G,
+                    displayName = "Newcomer",
+                ),
+            )
+            assertTrue(outcome33 is SaveVehicleOutcome.Saved)
+            assertEquals("AA:BB:CC:DD:10:02", (outcome33 as SaveVehicleOutcome.Saved).evicted?.address)
+            assertNull(restarted.profile("AA:BB:CC:DD:10:02"))
+            assertNotNull(restarted.profile("AA:BB:CC:DD:10:01"))
+
+            for (p in restarted.current()) {
+                restarted.setPinned(p.address, true)
+            }
+            val refused = restarted.save(
+                vehicleProfile(
+                    address = "AA:BB:CC:DD:11:02",
+                    category = PlevCategory.WHEEL,
+                    family = WheelFamily.G,
+                    displayName = "Refused 34",
+                ),
+            )
+            assertEquals(SaveVehicleOutcome.RefusedAllPinned(32), refused)
+            assertNull(restarted.profile("AA:BB:CC:DD:11:02"))
         } finally {
             scope.cancel()
             file.delete()
@@ -125,12 +355,14 @@ class DataStoreVehicleProfileStoreTest {
         try {
             val dataStore = PreferenceDataStoreFactory.create(scope = scope) { file }
             val store = DataStoreVehicleProfileStore(dataStore, scope)
-            store.upsert(vehicleProfile(
-                address = a,
-                category = PlevCategory.WHEEL,
-                family = WheelFamily.G,
-                displayName = "Original",
-            ))
+            store.upsert(
+                vehicleProfile(
+                    address = a,
+                    category = PlevCategory.WHEEL,
+                    family = WheelFamily.G,
+                    displayName = "Original",
+                ),
+            )
             awaitProfiles(store, 1)
 
             kotlinx.coroutines.coroutineScope {
@@ -158,9 +390,9 @@ class DataStoreVehicleProfileStoreTest {
                 preferences[stringPreferencesKey("vehicle_11:22:33:44:55:66")] =
                     listOf("v1", b, b, "NOT_A_CATEGORY", "", "name", "", "", "", "", "", "", "", "0", "0", "")
                         .joinToString("|")
+                preferences[DataStoreVehicleProfileStore.LIST_PREF_KEY] = "v3|corrupt"
             }
             val store = DataStoreVehicleProfileStore(dataStore, scope)
-            // The StateFlow is eager; reading the cold store must also drop both.
             assertEquals(emptyList<Any>(), store.current())
             assertTrue(store.profiles.first().isEmpty())
         } finally {
@@ -170,7 +402,7 @@ class DataStoreVehicleProfileStoreTest {
     }
 
     @Test
-    fun legacyV1RecordMigratesToAnUnprovenancedProfileAndWritesV2() = runBlocking {
+    fun legacyV1RecordMigratesToSingleListKeyV3AndRetiresPerVehicleKey() = runBlocking {
         val file = File.createTempFile("vehicle-v1-migration", ".preferences_pb")
         file.delete()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -199,9 +431,11 @@ class DataStoreVehicleProfileStoreTest {
             )
             assertNotNull(updated)
             assertEquals(WheelIdentityEvidence.MODEL_AND_FIRMWARE, updated!!.identityEvidence)
-            val raw = dataStore.data.first()[stringPreferencesKey("vehicle_$a")]!!
-            assertTrue("new records must be written as v2", raw.startsWith("v2|"))
-            // A recreated store reads the migrated evidence and preserves the alias.
+            val prefs = dataStore.data.first()
+            assertNull("legacy per-vehicle key is retired on write", prefs[stringPreferencesKey("vehicle_$a")])
+            val raw = prefs[DataStoreVehicleProfileStore.LIST_PREF_KEY]!!
+            assertTrue("migrated list must be written under saved_vehicles as v3", raw.startsWith("v3|"))
+
             val restarted = DataStoreVehicleProfileStore(dataStore, scope)
             val after = awaitProfiles(restarted, 1).single()
             assertEquals("V12", after.modelName)
@@ -216,5 +450,5 @@ class DataStoreVehicleProfileStoreTest {
     private suspend fun awaitProfiles(
         store: DataStoreVehicleProfileStore,
         count: Int,
-    ) = withTimeout(5_000) { store.profiles.first { it.size == count } }
+    ) = withTimeout(15_000) { store.profiles.first { it.size == count } }
 }

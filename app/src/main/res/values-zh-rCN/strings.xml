@@ -410,4 +410,8 @@
     <string name="command_failed_invalid">命令被拒绝：%1$s</string>
     <string name="command_failed_transport">命令未到达车辆。</string>
     <string name="command_failed_not_connected">未连接</string>
+    <string name="scanner_vehicle_pin">固定车辆</string>
+    <string name="scanner_vehicle_unpin">取消固定车辆</string>
+    <string name="scanner_vehicle_needs_repairing">需要重新配对</string>
+    <string name="scanner_saved_vehicles_full_pinned">全部 %1$d 个保存位置均已固定，请先取消固定或移除一辆车。</string>
 </resources>

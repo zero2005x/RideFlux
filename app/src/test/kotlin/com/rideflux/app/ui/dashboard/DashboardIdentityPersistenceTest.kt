@@ -233,6 +233,99 @@ class DashboardIdentityPersistenceTest {
         }
     }
 
+    @Test
+    fun `strong fingerprint from live session merges old address and migrates battery pack cells`() =
+        kotlinx.coroutines.runBlocking {
+            val oldMac = "AA:BB:CC:DD:EE:30"
+            val rotatedMac = "AA:BB:CC:DD:EE:31"
+            val store = InMemoryVehicleProfileStore(
+                listOf(
+                    vehicleProfile(
+                        address = oldMac,
+                        category = PlevCategory.WHEEL,
+                        family = WheelFamily.G,
+                        displayName = "Touring Begode",
+                        modelName = "Begode Master",
+                        serialNumber = "MST-9988",
+                        firmwareVersion = "1.0",
+                        identityEvidence = WheelIdentityEvidence.MODEL_AND_FIRMWARE,
+                        bondMac = oldMac,
+                        pinned = true,
+                    ),
+                    vehicleProfile(rotatedMac, PlevCategory.WHEEL, null, rotatedMac),
+                ),
+            )
+            val packs = MutableBatteryPackStore(mapOf(oldMac to 24))
+            val connection = FakeWheelConnection()
+            val wheels = object : WheelRepository {
+                override fun scan(): Flow<List<DiscoveredWheel>> = flowOf(emptyList())
+                override fun activeConnections(): Flow<Map<String, WheelConnection>> = flowOf(emptyMap())
+                override suspend fun connect(address: String, expectedFamily: WheelFamily?): WheelConnection =
+                    connection
+            }
+            val vmStore = ViewModelStore()
+            val vm = DashboardViewModel(
+                wheelRepository = wheels,
+                settingsRepository = mockk<SettingsRepository>().also {
+                    every { it.settings } returns MutableStateFlow(AppSettings())
+                },
+                batteryPacks = packs,
+                appContext = RuntimeEnvironment.getApplication(),
+                savedStateHandle = SavedStateHandle(
+                    mapOf(
+                        DashboardViewModel.ARG_ADDRESS to rotatedMac,
+                        DashboardViewModel.ARG_CATEGORY to "WHEEL",
+                    ),
+                ),
+                vehicleProfiles = store,
+            )
+            vmStore.put("dashboard", vm)
+            val collector = launch { vm.uiState.collect {} }
+            try {
+                withTimeout(5_000) {
+                    while (vm.uiState.value.connectionState != ConnectionState.Ready) delay(10)
+                }
+                connection.support.value = WheelSupport(
+                    identityEvidence = WheelIdentityEvidence.MODEL_AND_FIRMWARE,
+                    telemetryCoverage = WheelTelemetryCoverage.MODEL_LAYOUT,
+                    controlContract = WheelControlContract.FAMILY_CLOSED,
+                )
+                connection.identity.value = WheelIdentity(
+                    address = rotatedMac,
+                    family = WheelFamily.G,
+                    modelName = "Begode Master",
+                    serialNumber = "MST-9988",
+                    firmwareVersion = "1.1",
+                )
+                withTimeout(5_000) {
+                    while (store.profile(rotatedMac)?.serialNumber != "MST-9988") delay(10)
+                }
+                assertNull(store.profile(oldMac))
+                val merged = store.profile(rotatedMac)!!
+                assertEquals("Touring Begode", merged.displayName)
+                assertEquals(true, merged.pinned)
+                assertEquals(true, merged.needsRePairing)
+                assertEquals(24, packs.seriesCells.value[rotatedMac])
+                assertNull(packs.seriesCells.value[oldMac])
+            } finally {
+                collector.cancel()
+                vmStore.clear()
+            }
+        }
+
+    private class MutableBatteryPackStore(initial: Map<String, Int>) : WheelBatteryPackStore {
+        override val seriesCells = MutableStateFlow(
+            initial.mapKeys { WheelBatteryPackStore.key(it.key) },
+        )
+
+        override suspend fun setSeriesCells(address: String, cells: Int?) {
+            val key = WheelBatteryPackStore.key(address)
+            val next = seriesCells.value.toMutableMap()
+            if (cells == null) next.remove(key) else next[key] = cells
+            seriesCells.value = next
+        }
+    }
+
     private class FakeWheelConnection : WheelConnection {
         override val state = MutableStateFlow<ConnectionState>(ConnectionState.Ready)
         override val identity = MutableStateFlow<WheelIdentity?>(null)
