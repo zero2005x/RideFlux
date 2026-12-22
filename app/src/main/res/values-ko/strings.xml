@@ -360,6 +360,7 @@
     <string name="bond_io_failed">파일을 읽거나 저장할 수 없습니다.</string>
     <string name="bond_load_failed">저장된 페어링 키를 이 휴대폰에서 읽을 수 없습니다.</string>
     <string name="scooter_pairing_banner_prompt">핸들바의 전원 버튼을 눌러 페어링을 완료하세요</string>
+    <string name="scooter_confirm_banner_prompt">스쿠터에서 확인하세요: 전원 버튼을 한 번 누르세요</string>
     <string name="mi_registration_authenticating">기기와 인증 중…</string>
     <string name="mi_registration_dialog_title">기기 등록 필요</string>
     <string name="mi_registration_dialog_warning_stationary">기기는 킥스탠드를 세우고 완전히 정지된 상태여야 합니다.</string>

@@ -364,6 +364,7 @@
     <string name="bond_io_failed">Impossibile leggere o salvare il file.</string>
     <string name="bond_load_failed">Le chiavi di abbinamento salvate non possono essere lette su questo telefono.</string>
     <string name="scooter_pairing_banner_prompt">Premi il pulsante di accensione sul manubrio per associare</string>
+    <string name="scooter_confirm_banner_prompt">Conferma sul monopattino: premi una volta il pulsante di accensione</string>
     <string name="mi_registration_authenticating">Autenticazione con il veicolo in corso…</string>
     <string name="mi_registration_dialog_title">Registrazione veicolo richiesta</string>
     <string name="mi_registration_dialog_warning_stationary">Il veicolo deve essere completamente fermo e sul cavalletto.</string>

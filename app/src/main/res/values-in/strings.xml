@@ -362,6 +362,7 @@
     <string name="bond_io_failed">Tidak dapat membaca atau menyimpan berkas.</string>
     <string name="bond_load_failed">Kunci pemasangan yang tersimpan tidak dapat dibaca di ponsel ini.</string>
     <string name="scooter_pairing_banner_prompt">Tekan tombol daya di setang untuk memasangkan</string>
+    <string name="scooter_confirm_banner_prompt">Konfirmasi di skuter: tekan tombol dayanya satu kali</string>
     <string name="mi_registration_authenticating">Mengautentikasi dengan kendaraan…</string>
     <string name="mi_registration_dialog_title">Pendaftaran Kendaraan Diperlukan</string>
     <string name="mi_registration_dialog_warning_stationary">Kendaraan harus benar-benar diam dan bertumpu pada standar samping.</string>

@@ -360,6 +360,7 @@
     <string name="bond_io_failed">無法讀取或儲存檔案。</string>
     <string name="bond_load_failed">這支手機無法讀取已儲存的配對金鑰。</string>
     <string name="scooter_pairing_banner_prompt">請按下車把電源鍵完成配對</string>
+    <string name="scooter_confirm_banner_prompt">請在車上確認：按一下車把電源鍵</string>
     <string name="mi_registration_authenticating">正在與車輛進行驗證…</string>
     <string name="mi_registration_dialog_title">需要車輛註冊</string>
     <string name="mi_registration_dialog_warning_stationary">車輛必須完全靜止並停在腳撐上。</string>

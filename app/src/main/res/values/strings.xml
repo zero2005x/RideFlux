@@ -411,6 +411,7 @@
     <string name="bond_family_xiaomi_mi" translatable="false">Xiaomi Mi</string>
     <string name="bond_family_ninebot_crypto" translatable="false">Ninebot</string>
     <string name="scooter_pairing_banner_prompt">Press vehicle power button to pair</string>
+    <string name="scooter_confirm_banner_prompt">Confirm on the scooter: press its power button once</string>
     <string name="mi_registration_authenticating">Authenticating with vehicle…</string>
     <string name="mi_registration_dialog_title">Vehicle Registration Required</string>
     <string name="mi_registration_dialog_warning_stationary">The vehicle must be completely stationary and parked on its kickstand.</string>

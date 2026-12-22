@@ -363,6 +363,7 @@
     <string name="bond_io_failed">فائل پڑھی یا محفوظ نہیں کی جا سکی۔</string>
     <string name="bond_load_failed">محفوظ شدہ پیئرنگ کیز اس فون پر نہیں پڑھی جا سکتیں۔</string>
     <string name="scooter_pairing_banner_prompt">جوڑنے کے لیے ہینڈل بار پر پاور بٹن دبائیں</string>
+    <string name="scooter_confirm_banner_prompt">سکوٹر پر تصدیق کریں: اس کا پاور بٹن ایک بار دبائیں</string>
     <string name="mi_registration_authenticating">گاڑی کے ساتھ تصدیق ہو رہی ہے…</string>
     <string name="mi_registration_dialog_title">گاڑی کی رجسٹریشن درکار ہے</string>
     <string name="mi_registration_dialog_warning_stationary">گاڑی کا مکمل طور پر ساکن ہونا اور کک اسٹینڈ پر کھڑا ہونا ضروری ہے۔</string>

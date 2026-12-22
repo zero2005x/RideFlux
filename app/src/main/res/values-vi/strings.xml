@@ -360,6 +360,7 @@
     <string name="bond_io_failed">Không thể đọc hoặc lưu tệp.</string>
     <string name="bond_load_failed">Không thể đọc các khóa ghép nối đã lưu trên điện thoại này.</string>
     <string name="scooter_pairing_banner_prompt">Nhấn nút nguồn trên tay lái để ghép đôi</string>
+    <string name="scooter_confirm_banner_prompt">Xác nhận trên xe scooter: nhấn nút nguồn một lần</string>
     <string name="mi_registration_authenticating">Đang xác thực với xe…</string>
     <string name="mi_registration_dialog_title">Yêu cầu đăng ký xe</string>
     <string name="mi_registration_dialog_warning_stationary">Xe phải đứng yên hoàn toàn và được dựng chân chống.</string>

@@ -362,6 +362,7 @@
     <string name="bond_io_failed">Die Datei konnte nicht gelesen oder gespeichert werden.</string>
     <string name="bond_load_failed">Die gespeicherten Kopplungsschlüssel können auf diesem Telefon nicht gelesen werden.</string>
     <string name="scooter_pairing_banner_prompt">Netztaste am Lenker drücken, um zu koppeln</string>
+    <string name="scooter_confirm_banner_prompt">Am Scooter bestätigen: Netztaste einmal drücken</string>
     <string name="mi_registration_authenticating">Fahrzeug wird authentifiziert…</string>
     <string name="mi_registration_dialog_title">Fahrzeugregistrierung erforderlich</string>
     <string name="mi_registration_dialog_warning_stationary">Das Fahrzeug muss vollständig stillstehen und auf dem Seitenständer stehen.</string>

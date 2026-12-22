@@ -40,6 +40,10 @@ import com.rideflux.domain.settings.SettingsRepository
 import com.rideflux.domain.telemetry.RideMode
 import com.rideflux.domain.telemetry.WheelAlert
 import com.rideflux.domain.telemetry.WheelTelemetry
+import com.rideflux.domain.vehicle.VehicleConnection
+import com.rideflux.domain.vehicle.VehicleReadiness
+import com.rideflux.domain.vehicle.VehicleReadiness.AwaitingUserAction.UserAction
+import com.rideflux.domain.vehicle.VehicleTelemetry
 import com.rideflux.domain.wheel.BegodeProfileStore
 import com.rideflux.domain.wheel.BegodeProtocolProfile
 import com.rideflux.domain.wheel.WheelBatteryPackStore
@@ -65,6 +69,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -158,6 +163,8 @@ data class DashboardUiState(
     val lockControlsSupported: Boolean = false,
     val deviceModel: String? = null,
     val miRegistrationState: MiRegistrationState = MiRegistrationState.NOT_REQUIRED,
+    /** What the vehicle is waiting for, whichever category is connected. */
+    val readiness: VehicleReadiness = VehicleReadiness.Idle,
 ) {
     /** Instantaneous power draw in watts, derived as `V·I`. */
     val powerW: Float? get() {
@@ -212,6 +219,7 @@ fun scooterDashboardState(
     keepScreenOnDashboard: Boolean = true,
     miRegistration: MiRegistrationState = MiRegistrationState.NOT_REQUIRED,
     commandFailure: CommandFailure? = null,
+    readiness: VehicleReadiness = VehicleReadiness.fromScooter(connectionState, handshake, miRegistration),
 ): DashboardUiState = DashboardUiState(
     connectionState = connectionState,
     deviceCategory = PlevCategory.SCOOTER,
@@ -223,12 +231,23 @@ fun scooterDashboardState(
     tripDistanceMetres = telemetry?.tripDistanceMetres?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt(),
     handshakeState = handshake,
     lockControlsSupported = scooter.lockSupported,
-    handshakeRemainingSeconds = if (handshake == ScooterHandshakeState.WAITING_FOR_USER_CONFIRMATION ||
-        miRegistration == MiRegistrationState.WAITING_FOR_POWER_BUTTON) remaining else null,
+    handshakeRemainingSeconds = remaining.takeIf { readiness.countdownSeconds != null },
     useMetric = useMetric,
     keepScreenOnDashboard = keepScreenOnDashboard,
     miRegistrationState = miRegistration,
+    readiness = readiness,
 )
+
+/**
+ * How long the vehicle waits for the rider, or `null` when nothing is timed.
+ * Consent is asked by the app itself, so it does not expire.
+ */
+internal val VehicleReadiness.countdownSeconds: Int?
+    get() = when ((this as? VehicleReadiness.AwaitingUserAction)?.action) {
+        UserAction.CONFIRMATION -> 20
+        UserAction.POWER_BUTTON -> 30
+        UserAction.REGISTRATION, null -> null
+    }
 
 /**
  * ViewModel that owns the [WheelConnection] for one MAC address and
@@ -427,7 +446,9 @@ class DashboardViewModel @Inject constructor(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000L),
-        initialValue = DashboardUiState(),
+        // A device whose category is already known must not flash another
+        // category's controls while its connection is being resolved.
+        initialValue = DashboardUiState(deviceCategory = explicitCategory ?: PlevCategory.WHEEL),
     )
 
     /**
@@ -482,42 +503,9 @@ class DashboardViewModel @Inject constructor(
                 Log.e(TAG, "connect failed for $address", e)
                 return@launch
             }
-            if (conn is PlevConnectionHandle.Scooter) {
-                var countdownJob: Job? = null
-                conn.scooter.handshakeState.onEach { state ->
-                    if (state == ScooterHandshakeState.WAITING_FOR_USER_CONFIRMATION) {
-                        countdownJob?.cancel()
-                        handshakeCountdown.value = 20
-                        countdownJob = viewModelScope.launch {
-                            repeat(20) {
-                                delay(1_000L)
-                                handshakeCountdown.value = 19 - it
-                            }
-                        }
-                    } else if (conn.scooter.registrationState.value != MiRegistrationState.WAITING_FOR_POWER_BUTTON) {
-                        countdownJob?.cancel()
-                        handshakeCountdown.value = null
-                    }
-                }.launchIn(viewModelScope)
-
-                conn.scooter.registrationState.onEach { regState ->
-                    if (regState == MiRegistrationState.WAITING_FOR_POWER_BUTTON) {
-                        countdownJob?.cancel()
-                        handshakeCountdown.value = 30
-                        countdownJob = viewModelScope.launch {
-                            repeat(30) {
-                                delay(1_000L)
-                                handshakeCountdown.value = 29 - it
-                            }
-                        }
-                    } else if (conn.scooter.handshakeState.value != ScooterHandshakeState.WAITING_FOR_USER_CONFIRMATION) {
-                        countdownJob?.cancel()
-                        handshakeCountdown.value = null
-                    }
-                }.launchIn(viewModelScope)
-                return@launch
-            }
-            val wheel = (conn as PlevConnectionHandle.Wheel).wheel
+            viewModelScope.launch { countDownUserAction(conn.connection) }
+            if (conn !is PlevConnectionHandle.Wheel) return@launch
+            val wheel = conn.wheel
             activeWheel = wheel
             // Persist only evidence-backed session identity. The alias,
             // per-vehicle thresholds, calibration and notes are preserved by
@@ -575,6 +563,24 @@ class DashboardViewModel @Inject constructor(
                     RecordingService.start(appContext, address, expectedFamily)
                 }
             }.launchIn(viewModelScope)
+        }
+    }
+
+    /**
+     * Runs the visible countdown for whatever the vehicle is waiting for.
+     *
+     * Driven by the common readiness, so a session that ends mid-wait clears
+     * the countdown too: a dead link reports [VehicleReadiness.Idle].
+     */
+    private suspend fun countDownUserAction(connection: VehicleConnection) {
+        connection.readiness.collectLatest { readiness ->
+            val seconds = readiness.countdownSeconds
+            handshakeCountdown.value = seconds
+            if (seconds == null) return@collectLatest
+            for (remaining in seconds - 1 downTo 0) {
+                delay(1_000L)
+                handshakeCountdown.value = remaining
+            }
         }
     }
 
@@ -989,36 +995,55 @@ class DashboardViewModel @Inject constructor(
     }
 
     private fun combineDashboardFlows(handle: PlevConnectionHandle): kotlinx.coroutines.flow.Flow<DashboardUiState> {
-        if (handle is PlevConnectionHandle.Scooter) {
-            val scooter = handle.scooter
-            val pairingFlow = kotlinx.coroutines.flow.combine(
-                scooter.handshakeState,
-                scooter.registrationState,
-                handshakeCountdown,
-            ) { handshake, registration, countdown ->
-                Triple(handshake, registration, countdown)
-            }
-            return kotlinx.coroutines.flow.combine(
-                scooter.state,
-                scooter.telemetry,
-                pairingFlow,
-                settingsRepository.settings,
-                commandFailureFlow,
-            ) { state, telemetry, (handshake, registration, countdown), settings, failure ->
-                scooterDashboardState(
-                    scooter = scooter,
-                    connectionState = state,
-                    telemetry = telemetry,
-                    handshake = handshake,
-                    remaining = countdown,
-                    useMetric = settings.useMetric,
-                    keepScreenOnDashboard = settings.keepScreenOnDashboard,
-                    miRegistration = registration,
-                    commandFailure = failure,
-                )
-            }
+        // State, readiness and telemetry come from the one common surface for
+        // every category; only the layout below differs.
+        val common = kotlinx.coroutines.flow.combine(
+            handle.connection.state,
+            handle.connection.readiness,
+            handle.connection.telemetry,
+        ) { state, readiness, telemetry -> CommonState(state, readiness, telemetry) }
+        return when (handle) {
+            is PlevConnectionHandle.Scooter -> scooterDashboardFlow(handle, common)
+            is PlevConnectionHandle.Wheel -> wheelDashboardFlow(handle.wheel, common)
         }
-        val conn = (handle as PlevConnectionHandle.Wheel).wheel
+    }
+
+    private fun scooterDashboardFlow(
+        handle: PlevConnectionHandle.Scooter,
+        common: kotlinx.coroutines.flow.Flow<CommonState>,
+    ): kotlinx.coroutines.flow.Flow<DashboardUiState> {
+        val pairingFlow = kotlinx.coroutines.flow.combine(
+            handle.connection.handshakeState,
+            handle.connection.registrationState,
+            handshakeCountdown,
+        ) { handshake, registration, countdown ->
+            Triple(handshake, registration, countdown)
+        }
+        return kotlinx.coroutines.flow.combine(
+            common,
+            pairingFlow,
+            settingsRepository.settings,
+            commandFailureFlow,
+        ) { current, (handshake, registration, countdown), settings, failure ->
+            scooterDashboardState(
+                scooter = handle.scooter,
+                connectionState = current.state,
+                telemetry = (current.telemetry as? VehicleTelemetry.Scooter)?.value?.value,
+                handshake = handshake,
+                remaining = countdown,
+                useMetric = settings.useMetric,
+                keepScreenOnDashboard = settings.keepScreenOnDashboard,
+                miRegistration = registration,
+                commandFailure = failure,
+                readiness = current.readiness,
+            )
+        }
+    }
+
+    private fun wheelDashboardFlow(
+        conn: WheelConnection,
+        common: kotlinx.coroutines.flow.Flow<CommonState>,
+    ): kotlinx.coroutines.flow.Flow<DashboardUiState> {
         return with(conn) {
             // Keep each combine at or below the five-flow arity limit while
             // still reading the consolidated telemetry snapshot once.
@@ -1030,8 +1055,14 @@ class DashboardViewModel @Inject constructor(
                 ?: kotlinx.coroutines.flow.combine(identity, capabilities, support) { id, caps, sup ->
                     IdentityFacts(id, caps, sup)
                 }
-            val live = kotlinx.coroutines.flow.combine(state, facts, telemetry) { s, f, t ->
-                LiveState(s, f, t)
+            val live = kotlinx.coroutines.flow.combine(common, facts) { c, f ->
+                LiveState(
+                    state = c.state,
+                    readiness = c.readiness,
+                    facts = f,
+                    telemetry = (c.telemetry as? VehicleTelemetry.Wheel)?.value?.value
+                        ?: WheelTelemetry.EMPTY,
+                )
             }
             val controls = kotlinx.coroutines.flow.combine(
                 headlightOnFlow,
@@ -1085,10 +1116,18 @@ class DashboardViewModel @Inject constructor(
                     rideTimeSeconds = metric.rideTimeSeconds,
                     useMetric = metric.useMetric,
                     keepScreenOnDashboard = metric.keepScreenOnDashboard,
+                    readiness = current.readiness,
                 )
             }
         }
     }
+
+    /** What the common surface publishes for any category. */
+    private data class CommonState(
+        val state: ConnectionState,
+        val readiness: VehicleReadiness,
+        val telemetry: VehicleTelemetry,
+    )
 
     private data class ControlExtras(
         val headlightOn: Boolean,
@@ -1106,6 +1145,7 @@ class DashboardViewModel @Inject constructor(
     /** Connection state plus one identity publication and its telemetry. */
     private data class LiveState(
         val state: ConnectionState,
+        val readiness: VehicleReadiness,
         val facts: IdentityFacts,
         val telemetry: WheelTelemetry,
     )
