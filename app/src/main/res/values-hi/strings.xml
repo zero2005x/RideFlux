@@ -362,6 +362,7 @@
     <string name="bond_io_failed">फ़ाइल पढ़ी या सहेजी नहीं जा सकी।</string>
     <string name="bond_load_failed">सहेजी गई पेयरिंग कुंजियाँ इस फ़ोन पर पढ़ी नहीं जा सकतीं।</string>
     <string name="scooter_pairing_banner_prompt">जोड़ने के लिए हैंडलबार पर पावर बटन दबाएं</string>
+    <string name="scooter_confirm_banner_prompt">स्कूटर पर पुष्टि करें: उसका पावर बटन एक बार दबाएं</string>
     <string name="mi_registration_authenticating">वाहन से प्रमाणीकरण किया जा रहा है…</string>
     <string name="mi_registration_dialog_title">वाहन पंजीकरण आवश्यक</string>
     <string name="mi_registration_dialog_warning_stationary">वाहन पूरी तरह से स्थिर होना चाहिए और किकस्टैंड पर खड़ा होना चाहिए।</string>

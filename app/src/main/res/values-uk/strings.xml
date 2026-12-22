@@ -366,6 +366,7 @@
     <string name="bond_io_failed">Не вдалося прочитати або зберегти файл.</string>
     <string name="bond_load_failed">Збережені ключі сполучення не вдається прочитати на цьому телефоні.</string>
     <string name="scooter_pairing_banner_prompt">Натисніть кнопку живлення на кермі для з\'єднання</string>
+    <string name="scooter_confirm_banner_prompt">Підтвердьте на самокаті: один раз натисніть кнопку живлення</string>
     <string name="mi_registration_authenticating">Автентифікація з транспортним засобом…</string>
     <string name="mi_registration_dialog_title">Потрібна реєстрація пристрою</string>
     <string name="mi_registration_dialog_warning_stationary">Транспортний засіб має бути повністю нерухомим і стояти на підніжці.</string>

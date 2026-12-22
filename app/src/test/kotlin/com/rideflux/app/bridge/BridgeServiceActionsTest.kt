@@ -184,6 +184,21 @@ class BridgeServiceActionsTest {
         assertNull(BridgeService.activeMac.value)
     }
 
+    /** The glasses keep the vehicle they are showing; a BMS never takes them over. */
+    @Test
+    fun aBmsTargetIsRefusedAndLeavesTheRelayedVehicleInPlace() {
+        send(Intent(BridgeService.ACTION_SET_TARGET).putExtra(BridgeService.EXTRA_MAC, "AA:BB:CC:DD:EE:0A"))
+        assertEquals("AA:BB:CC:DD:EE:0A", BridgeService.activeMac.value)
+
+        send(
+            Intent(BridgeService.ACTION_SET_TARGET)
+                .putExtra(BridgeService.EXTRA_MAC, "AA:BB:CC:DD:EE:0B")
+                .putExtra(BridgeService.EXTRA_CATEGORY, "BMS"),
+        )
+
+        assertEquals("AA:BB:CC:DD:EE:0A", BridgeService.activeMac.value)
+    }
+
     @Test
     fun everyBridgeStateHasItsOwnNotificationText() {
         val expected = mapOf(

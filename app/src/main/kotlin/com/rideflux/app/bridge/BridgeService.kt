@@ -33,6 +33,7 @@ import com.rideflux.data.bridge.VehicleType
 import com.rideflux.domain.connection.ConnectionState
 import com.rideflux.domain.connection.WheelConnection
 import com.rideflux.domain.connection.ScooterConnection
+import com.rideflux.domain.device.PlevCategory
 import com.rideflux.domain.repository.ScooterRepository
 import com.rideflux.domain.repository.WheelRepository
 import com.rideflux.domain.settings.SettingsRepository
@@ -73,6 +74,8 @@ enum class BridgeState { STOPPED, STANDBY, ATTACHING, RELAYING, DEGRADED }
 private data class BridgeTarget(
     val mac: String,
     val family: WheelFamily?,
+    /** Category the caller knows; `null` leaves the routing to discovery. */
+    val category: PlevCategory? = null,
 )
 
 /** The telemetry fields the HUD frame needs, common to wheels and scooters. */
@@ -226,9 +229,19 @@ class BridgeService : Service() {
             Log.w(TAG, "ignoring invalid or missing $EXTRA_MAC")
             return null
         }
+        val category = intent.getStringExtra(EXTRA_CATEGORY)
+            ?.let { runCatching { PlevCategory.valueOf(it) }.getOrNull() }
+        if (category == PlevCategory.BMS) {
+            // A BMS is read while stopped and never owns the glasses. Refusing the
+            // target keeps the vehicle already being relayed, and stops the address
+            // from falling through to the wheel repository.
+            Log.w(TAG, "ignoring BMS target; a BMS never becomes the glasses' active device")
+            DiagnosticLogs.record(DIAG, "target refused ${DiagnosticLogs.maskAddress(mac)}: BMS")
+            return null
+        }
         val family = intent.getStringExtra(EXTRA_FAMILY)
             ?.let { runCatching { WheelFamily.valueOf(it) }.getOrNull() }
-        return BridgeTarget(mac, family)
+        return BridgeTarget(mac, family, category)
     }
 
     private fun readLinkMode(intent: Intent): GlassesLinkMode? =
@@ -502,10 +515,12 @@ class BridgeService : Service() {
 
     /**
      * Xiaomi/Ninebot retail scooters are not wheels: their GATT link is owned by
-     * the scooter repository, which the dashboard shares.
+     * the scooter repository, which the dashboard shares. The caller's category
+     * decides first: a saved scooter opened before any scan is not "discovered"
+     * in this process and must still not be probed as a wheel.
      */
     private suspend fun openLink(selected: BridgeTarget): VehicleLink {
-        if (scooterRepository.isDiscovered(selected.mac)) {
+        if (selected.category == PlevCategory.SCOOTER || scooterRepository.isDiscovered(selected.mac)) {
             val scooter = scooterRepository.connect(selected.mac)
             return VehicleLink(scooter.snapshotFlow()) { scooter.close() }
         }
@@ -843,6 +858,7 @@ class BridgeService : Service() {
 
         const val EXTRA_MAC = "mac"
         const val EXTRA_FAMILY = "family"
+        const val EXTRA_CATEGORY = "category"
         const val EXTRA_LINK_MODE = "link_mode"
         const val EXTRA_AUTH_ADDRESS = "auth_address"
         const val EXTRA_AUTH_TOKEN_HEX = "auth_token_hex"
@@ -929,20 +945,27 @@ class BridgeService : Service() {
             launch(context, Intent(context, BridgeService::class.java).apply { action = ACTION_START })
         }
 
-        fun setTarget(context: Context, mac: String, family: WheelFamily?) {
+        /** Assigns the relayed vehicle; a [PlevCategory.BMS] target is refused by the service. */
+        fun setTarget(
+            context: Context,
+            mac: String,
+            family: WheelFamily?,
+            category: PlevCategory? = null,
+        ) {
             launch(
                 context,
                 Intent(context, BridgeService::class.java).apply {
                     action = ACTION_SET_TARGET
                     putExtra(EXTRA_MAC, mac)
                     family?.let { putExtra(EXTRA_FAMILY, it.name) }
+                    category?.let { putExtra(EXTRA_CATEGORY, it.name) }
                 },
             )
         }
 
         /** Backward-compatible name used by existing dashboard callers. */
-        fun start(context: Context, mac: String, family: WheelFamily?) =
-            setTarget(context, mac, family)
+        fun start(context: Context, mac: String, family: WheelFamily?, category: PlevCategory? = null) =
+            setTarget(context, mac, family, category)
 
         fun clearTarget(context: Context) {
             launch(

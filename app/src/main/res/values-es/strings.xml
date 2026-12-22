@@ -364,6 +364,7 @@
     <string name="bond_io_failed">No se pudo leer o guardar el archivo.</string>
     <string name="bond_load_failed">Las claves de emparejamiento guardadas no se pueden leer en este teléfono.</string>
     <string name="scooter_pairing_banner_prompt">Presiona el botón de encendido del manillar para emparejar</string>
+    <string name="scooter_confirm_banner_prompt">Confirma en el patinete: pulsa una vez su botón de encendido</string>
     <string name="mi_registration_authenticating">Autenticando con el vehículo…</string>
     <string name="mi_registration_dialog_title">Registro de vehículo requerido</string>
     <string name="mi_registration_dialog_warning_stationary">El vehículo debe estar completamente inmóvil y sobre el caballete.</string>

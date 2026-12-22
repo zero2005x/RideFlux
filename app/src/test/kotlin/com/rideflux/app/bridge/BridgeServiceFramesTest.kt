@@ -16,6 +16,7 @@ import com.rideflux.data.bridge.VehicleType
 import com.rideflux.domain.connection.ConnectionState
 import com.rideflux.domain.connection.WheelConnection
 import com.rideflux.domain.connection.ScooterConnection
+import com.rideflux.domain.device.PlevCategory
 import com.rideflux.domain.repository.ScooterRepository
 import com.rideflux.domain.repository.WheelRepository
 import com.rideflux.domain.telemetry.ScooterTelemetry
@@ -232,6 +233,51 @@ class BridgeServiceFramesTest {
         assertEquals(BridgeState.RELAYING, BridgeService.state.value)
         coVerify(exactly = 0) { wheelRepository.connect(any(), any()) }
         coVerify(exactly = 1) { scooter.close() }
+    }
+
+    /**
+     * A saved scooter opened before any scan is not "discovered" in this
+     * process; the category the dashboard knows must still route it.
+     */
+    @Test
+    fun aKnownScooterIsNeverProbedAsAWheelBeforeAScan() = runBlocking {
+        val address = "C7:B8:DC:3B:A1:B4"
+        val scooter = mockk<ScooterConnection>()
+        every { scooter.state } returns MutableStateFlow(ConnectionState.Ready)
+        every { scooter.telemetry } returns MutableStateFlow(
+            ScooterTelemetry(timestampMillis = System.currentTimeMillis(), speedKmh = 9f),
+        )
+        coEvery { scooter.close() } returns Unit
+        coEvery { scooterRepository.connect(address) } returns scooter
+        setTarget(
+            readTarget(
+                Intent().putExtra(BridgeService.EXTRA_MAC, address)
+                    .putExtra(BridgeService.EXTRA_CATEGORY, PlevCategory.SCOOTER.name),
+            )!!,
+        )
+
+        val frame = withTimeout(5_000) { frames().first { it.ready } }
+
+        assertEquals(VehicleType.SCOOTER, frame.vehicleType)
+        coVerify(exactly = 0) { wheelRepository.connect(any(), any()) }
+    }
+
+    @Test
+    fun aBmsIsNotAValidGlassesTarget() {
+        val address = "AA:BB:CC:DD:EE:0B"
+        assertNull(
+            readTarget(
+                Intent().putExtra(BridgeService.EXTRA_MAC, address)
+                    .putExtra(BridgeService.EXTRA_CATEGORY, PlevCategory.BMS.name),
+            ),
+        )
+        assertNotNull(
+            "an unknown category string leaves the routing to discovery",
+            readTarget(
+                Intent().putExtra(BridgeService.EXTRA_MAC, address)
+                    .putExtra(BridgeService.EXTRA_CATEGORY, "HOVERCRAFT"),
+            ),
+        )
     }
 
     @Test

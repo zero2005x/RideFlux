@@ -106,11 +106,12 @@ import com.rideflux.domain.alert.ThresholdAlert
 import com.rideflux.domain.command.BlockedReason
 import com.rideflux.domain.command.supportsAnyCriticalControl
 import com.rideflux.domain.connection.ConnectionState
-import com.rideflux.domain.connection.ScooterHandshakeState
 import com.rideflux.domain.connection.MiRegistrationState
 import com.rideflux.domain.device.PlevCategory
 import com.rideflux.domain.telemetry.RideMode
 import com.rideflux.domain.telemetry.WheelAlert
+import com.rideflux.domain.vehicle.VehicleReadiness
+import com.rideflux.domain.vehicle.VehicleReadiness.AwaitingUserAction.UserAction
 import com.rideflux.domain.wheel.BegodeProtocolProfile
 import com.rideflux.domain.wheel.WheelBatteryPackStore
 import com.rideflux.domain.wheel.WheelFamily
@@ -167,6 +168,7 @@ fun DashboardRoute(
             context = context,
             mac = viewModel.address,
             family = viewModel.expectedFamily,
+            category = viewModel.deviceCategory,
         )
     }
     val advertisePermissionLauncher = rememberLauncherForActivityResult(
@@ -449,7 +451,7 @@ fun DashboardScreen(
         )
     }
 
-    if (uiState.miRegistrationState == MiRegistrationState.CONSENT_REQUIRED) {
+    if (uiState.readiness == VehicleReadiness.AwaitingUserAction(UserAction.REGISTRATION)) {
         AlertDialog(
             onDismissRequest = { onMiRegistrationConsent(false) },
             title = { Text(stringResource(R.string.mi_registration_dialog_title)) },
@@ -531,7 +533,13 @@ fun DashboardScreen(
                     // service is stopped rather than silently doing
                     // nothing, which is what made the two controls
                     // read as the same thing.
-                    IconButton(onClick = onToggleBridge, enabled = bridgeAvailable) {
+                    // A BMS is read while stopped and never owns the glasses.
+                    val bridgeSelectable = bridgeAvailable && uiState.deviceCategory != PlevCategory.BMS
+                    IconButton(
+                        onClick = onToggleBridge,
+                        enabled = bridgeSelectable,
+                        modifier = Modifier.testTag("dashboard_bridge_toggle"),
+                    ) {
                         Icon(
                             imageVector = if (bridgeActive)
                                 Icons.Filled.CastConnected
@@ -542,7 +550,7 @@ fun DashboardScreen(
                                 else R.string.dashboard_bridge_send,
                             ),
                             tint = when {
-                                !bridgeAvailable -> RideFluxColors.Mute
+                                !bridgeSelectable -> RideFluxColors.Mute
                                 bridgeActive -> RideFluxColors.Neon
                                 else -> MaterialTheme.colorScheme.primary
                             },
@@ -576,7 +584,7 @@ fun DashboardScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            ScooterPairingBanner(uiState)
+            ReadinessBanner(uiState)
             AlertBanner(
                 alert = activeAlert,
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -624,7 +632,7 @@ fun DashboardScreen(
                                 OutlinedButton(onClick = onUnlock, enabled = enabled,
                                     modifier = Modifier.weight(1f)) { Text("Unlock") }
                             }
-                        } else ControlsCard(
+                        } else if (uiState.deviceCategory == PlevCategory.WHEEL) ControlsCard(
                             headlightOn = uiState.headlightOn,
                             rideMode = uiState.rideMode,
                             capabilities = uiState.capabilities,
@@ -762,16 +770,21 @@ fun isScooterLockActionEnabled(state: DashboardUiState): Boolean =
     state.deviceCategory == PlevCategory.SCOOTER && state.lockControlsSupported &&
         state.connectionState == ConnectionState.Ready && state.speedKmh == 0f
 
+/**
+ * Tells the rider what the vehicle is waiting for, from the common readiness.
+ * Consent is not shown here: it is a dialog, because the app itself asks it.
+ */
 @Composable
-private fun ScooterPairingBanner(state: DashboardUiState) {
-    val isNinebotPairing = state.deviceCategory == PlevCategory.SCOOTER &&
-        state.handshakeState == ScooterHandshakeState.WAITING_FOR_USER_CONFIRMATION
-    val isMiPairing = state.deviceCategory == PlevCategory.SCOOTER &&
-        state.miRegistrationState == MiRegistrationState.WAITING_FOR_POWER_BUTTON
-    val isMiAuthenticating = state.deviceCategory == PlevCategory.SCOOTER &&
+private fun ReadinessBanner(state: DashboardUiState) {
+    val action = (state.readiness as? VehicleReadiness.AwaitingUserAction)?.action
+        ?.takeIf { state.readiness.countdownSeconds != null }
+    val isMiAuthenticating = state.readiness == VehicleReadiness.Connecting &&
         state.miRegistrationState == MiRegistrationState.AUTHENTICATING
+    // Keeps the last prompt on screen while the exit transition runs.
+    var lastAction by remember { mutableStateOf<UserAction?>(null) }
+    if (action != null) lastAction = action
 
-    val visible = isNinebotPairing || isMiPairing || isMiAuthenticating
+    val visible = action != null || isMiAuthenticating
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(visible) {
         if (visible) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -791,8 +804,15 @@ private fun ScooterPairingBanner(state: DashboardUiState) {
                     Text(stringResource(R.string.mi_registration_authenticating))
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 } else {
-                    Text(stringResource(R.string.scooter_pairing_banner_prompt))
-                    val maxSeconds = if (isMiPairing) 30 else 20
+                    val shown = action ?: lastAction ?: return@Column
+                    Text(
+                        stringResource(
+                            if (shown == UserAction.CONFIRMATION) R.string.scooter_confirm_banner_prompt
+                            else R.string.scooter_pairing_banner_prompt,
+                        ),
+                    )
+                    val maxSeconds = VehicleReadiness.AwaitingUserAction(shown).countdownSeconds
+                        ?: return@Column
                     val remaining = (state.handshakeRemainingSeconds ?: maxSeconds).coerceIn(0, maxSeconds)
                     Text("$remaining s", style = MaterialTheme.typography.labelLarge)
                     LinearProgressIndicator(

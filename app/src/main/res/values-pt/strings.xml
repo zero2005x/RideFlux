@@ -364,6 +364,7 @@
     <string name="bond_io_failed">Não foi possível ler ou guardar o ficheiro.</string>
     <string name="bond_load_failed">As chaves de emparelhamento guardadas não podem ser lidas neste telemóvel.</string>
     <string name="scooter_pairing_banner_prompt">Pressione o botão liga/desliga no guidão para emparelhar</string>
+    <string name="scooter_confirm_banner_prompt">Confirme no patinete: pressione uma vez o botão liga/desliga</string>
     <string name="mi_registration_authenticating">Autenticando com o veículo…</string>
     <string name="mi_registration_dialog_title">Registro de veículo necessário</string>
     <string name="mi_registration_dialog_warning_stationary">O veículo deve estar completamente parado e apoiado no descanso.</string>
